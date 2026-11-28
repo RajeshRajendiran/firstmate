@@ -277,9 +277,36 @@ test_treehouse_root_under_the_home_is_refused() {
   pass "an absolute TREEHOUSE_ROOT under the home is refused"
 }
 
+test_uncreated_symlink_treehouse_roots_are_refused() {
+  local case_dir mate target link root status
+  case_dir="$TMP_ROOT/uncreated-symlink-root"
+  make_main_home "$case_dir"
+  make_mate_home "$case_dir" local
+  mate="$case_dir/mate-home"
+
+  target="$mate/not-created"
+  link="$case_dir/treehouse-link"
+  ln -s "$target" "$link"
+  root=
+  status=0
+  root=$(TREEHOUSE_ROOT="$link" spawn_root_for "$mate") || status=$?
+  [ "$status" -ne 0 ] || fail "a dangling TREEHOUSE_ROOT symlink into the home was accepted: $root"
+  [ -z "$root" ] || fail "a refused dangling symlink root still printed: $root"
+
+  link="$case_dir/treehouse-parent-link"
+  ln -s "$mate" "$link"
+  root=
+  status=0
+  root=$(TREEHOUSE_ROOT="$link/not-created" spawn_root_for "$mate") || status=$?
+  [ "$status" -ne 0 ] || fail "a missing root below a symlink into the home was accepted: $root"
+  [ -z "$root" ] || fail "a refused ancestor-symlink root still printed: $root"
+  pass "uncreated Treehouse roots resolving inside a secondmate home are refused"
+}
+
 test_local_secondmate_pool_root_is_outside_the_home
 test_relative_treehouse_root_is_ignored
 test_treehouse_root_under_the_home_is_refused
+test_uncreated_symlink_treehouse_roots_are_refused
 test_local_secondmate_spawns_from_its_own_clone_pool
 test_root_home_keeps_the_default_pool
 test_remote_seeded_home_keeps_the_default_pool

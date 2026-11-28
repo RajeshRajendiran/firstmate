@@ -2028,7 +2028,7 @@ fm_treehouse_project_lock_path() {  # <project-dir>
 # object id of the resolved home path. A remote home is the root of its own
 # machine and keeps the default.
 fm_treehouse_spawn_root() {  # <home>
-  local home=$1 resolved root id base printed
+  local home=$1 resolved root id base printed base_parent base_suffix base_leaf
   resolved=$(CDPATH='' cd -- "$home" 2>/dev/null && pwd -P) || return 1
   root=$(fm_firstmate_root_home "$resolved") || return 1
   [ "$root" != "$resolved" ] || return 0
@@ -2040,8 +2040,25 @@ fm_treehouse_spawn_root() {  # <home>
   esac
   [ -n "$base" ] || [ -z "${HOME:-}" ] || base=$HOME/.treehouse
   [ -n "$base" ] || return 1
+  while [ "$base" != / ] && [ "${base%/}" != "$base" ]; do base=${base%/}; done
   if [ -d "$base" ]; then
     base=$(CDPATH='' cd -- "$base" && pwd -P) || return 1
+  else
+    base_parent=$base
+    base_suffix=
+    while [ ! -e "$base_parent" ]; do
+      [ ! -L "$base_parent" ] || return 1
+      base_leaf=${base_parent##*/}
+      [ -n "$base_leaf" ] || return 1
+      base_suffix="/$base_leaf$base_suffix"
+      base_parent=${base_parent%/*}
+      [ -n "$base_parent" ] || base_parent=/
+    done
+    case "$base_suffix" in
+      */..|*/../*|../*|..) return 1 ;;
+    esac
+    base_parent=$(CDPATH='' cd -- "$base_parent" 2>/dev/null && pwd -P) || return 1
+    base="$base_parent$base_suffix"
   fi
   printed="$base/fm-secondmate/$id"
   case "$printed" in
