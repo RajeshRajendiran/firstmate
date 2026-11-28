@@ -222,6 +222,22 @@ count=$(jq -s length "$home/state/branch-outcomes.jsonl")
 jq -s -e --arg a "$url" --arg b "$second" '[.[-2:][].summary] | any(contains($a)) and any(contains($b))' "$home/state/branch-outcomes.jsonl" >/dev/null || fail 'the two passes did not cover both follows'
 pass 'a pass out of time stops quietly after one follow and the next pass resumes'
 
+follow remove "$url" >/dev/null
+follow remove "$second" >/dev/null
+reopened=https://github.com/example/project/pull/5
+fixture CLOSED
+follow add "$reopened" --requested 'Tell me if this reopens' >/dev/null
+fixture OPEN
+count=$(jq -s length "$home/state/branch-outcomes.jsonl")
+follow poll
+follow poll
+[ "$(jq -s length "$home/state/branch-outcomes.jsonl")" = "$((count + 1))" ] || {
+  jq -s '.[-3:] | map(.summary)' "$home/state/branch-outcomes.jsonl" >&2
+  fail "reopening was not reported exactly once (baseline=$count)"
+}
+jq -s -e --arg url "$reopened" '.[-1].summary | contains("Reopened OPEN") and contains($url)' "$home/state/branch-outcomes.jsonl" >/dev/null || fail 'reopened transition missing'
+pass 'a terminal-to-open transition is reported before the baseline advances'
+
 if follow add "$url" > "$TMP_ROOT/out" 2>&1; then fail 'enrollment without request accepted'; fi
 if follow add 'https://github.com/example/project/pull/1;touch-bad' --requested 'Follow this' > "$TMP_ROOT/out" 2>&1; then fail 'unsafe URL accepted'; fi
 cp "$home/data/pr-follows.json" "$TMP_ROOT/safe.json"

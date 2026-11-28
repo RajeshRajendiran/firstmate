@@ -171,7 +171,7 @@
 # Why Treehouse's own state cannot answer this for crewmate slots, and why the
 # claim file sits on top of it, is owned by bin/fm-wake-lib.sh's slot-owner
 # claim comment.
-# After the slot is successfully returned, and before this task's claim on it is
+# After the slot is successfully returned, and after this task's claim on it is
 # released, a clean slot whose work was proven landed by the checks above is
 # reset to a detached HEAD at the freshly fetched default branch. This keeps
 # squash-merged tasks from parking the slot on pre-squash commits that Treehouse

@@ -2596,7 +2596,7 @@ EOF
   pass "Underway rows carry the durable task name and gates carry their filed date"
 }
 
-test_gate_text_carries_the_full_gate_title_and_reason() {
+test_gate_text_expands_main_text_and_bounds_secondmate_transport() {
   local home mate fakebin json full_json toon long_title blockers mate_title mate_reason
   home=$(make_home gate-text)
   : > "$home/data/secondmates.md"
@@ -2611,8 +2611,8 @@ test_gate_text_carries_the_full_gate_title_and_reason() {
 
 ## Done
 EOF
-  # A secondmate's queued text crosses its home-summary handoff before the
-  # projection sees it, so it must arrive just as whole as a main-home gate.
+  # A secondmate's queued inventory fields cross its home-summary handoff
+  # under their length caps before the projection sees them.
   mate="$TMP_ROOT/gate-text-home"
   make_valid_secondmate_home text-mate "$mate"
   append_secondmate_registry "$home" text-mate "$mate"
@@ -2651,12 +2651,12 @@ EOF
   printf '%s' "$full_json" | jq -e --arg title "$mate_title" --arg reason "$mate_reason" '
     ($title | length) > 500 and ($reason | length) > 500
       and (.gates | any(.id == "mate-long-hold" and .owner == "text-mate"
-        and .title_full == $title
-        and .reason_full == ("until 2026-08-01: " + $reason)))
-  ' >/dev/null || fail "a secondmate gate lost its full title or reason: $full_json"
+        and .title_full == ($title[:120] + "…")
+        and .reason_full == ("until 2026-08-01: " + ($reason[:160] + "…"))))
+  ' >/dev/null || fail "secondmate gate text was not bounded at the home boundary: $full_json"
   toon=$(run "$home" "$fakebin" --fields gate-text)
-  assert_contains "$toon" "$long_title" "TOON did not carry the full gate title"
-  pass "--fields gate-text carries each gate's full title and reason while the digest stays bounded"
+  assert_contains "$toon" "$long_title" "TOON did not carry the full main-home gate title"
+  pass "--fields gate-text expands main-home text while secondmate inventory fields stay bounded"
 }
 
 test_mixed_secondmate_roles_partial_state_and_captain_readiness() {
@@ -3466,12 +3466,12 @@ EOF
   ' >/dev/null || fail "question transport changed placement or report-only text: $json"
   summary=$(PATH="$fakebin:$PATH" FM_HOME="$mate" FM_SNAPSHOT_NOW=2026-07-11T18:00:00Z \
     "$ROOT/bin/fm-fleet-snapshot.sh" --secondmate-home-summary)
-  printf '%s' "$summary" | jq -e --arg question "$title: $reason" --arg title "$title" --arg reason "$reason" '
+  printf '%s' "$summary" | jq -e --arg question "$title: $reason" '
     (.decisions_open | any(.id == "full-call" and .question == $question
       and (.summary | length) <= 161 and (.reason | length) <= 161))
     and (.queued | any(.id == "dated-call" and .question == $question
-      and .title == $title and .hold_reason == $reason))
-  ' >/dev/null || fail "secondmate transport discarded the full question, expanded compact decision fields, or truncated queued text: $summary"
+      and (.title | length) <= 121 and (.hold_reason | length) <= 161))
+  ' >/dev/null || fail "secondmate transport discarded the full question or expanded compact fields: $summary"
   expanded=$(run "$home" "$fakebin" --json --all-decisions)
   printf '%s' "$expanded" | jq -e --arg question "$title: $reason" '
     [.decisions_open[] | select(.id == "dated-call" or .id == "questions/dated-call")]
@@ -3560,7 +3560,7 @@ fm_test_run \
   test_nameless_legacy_summary_uses_its_durable_identifier \
   test_newest_filed_gates_are_selected_before_snapshot_bounds \
   test_underway_and_gate_rows_carry_the_durable_name_and_filed_date \
-  test_gate_text_carries_the_full_gate_title_and_reason \
+  test_gate_text_expands_main_text_and_bounds_secondmate_transport \
   test_mixed_secondmate_roles_partial_state_and_captain_readiness \
   test_main_captain_readiness_matches_secondmate_projection \
   test_completed_scout_report_not_pending \

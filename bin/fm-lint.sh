@@ -50,15 +50,11 @@
 # invocations in the core bin/ and bin/backends/ scripts so every configured
 # backlog backend follows the same tasks-axi lifecycle path.
 #
-# Lint runs four stable logical shards on one to four concurrency-limited
-# workers, by default as many as the machine has CPUs (at least two), and each
-# worker runs ONE canonical root per ShellCheck process, so a run holds at most
-# JOBS concurrent ShellCheck processes. Diagnostics replay in stable shard/root
-# order. FM_LINT_JOBS=1 changes concurrency, not diagnostics or exit selection.
-# Source-following roots are each analyzed against a private view of the
-# repository that includes every library once (see fm_lint_build_view), because
-# ShellCheck otherwise re-analyzes a library at every include site; only later
-# top-level sites are collapsed, so scope-dependent sites still follow the library.
+# Lint defaults to two concurrency-limited workers over two stable logical
+# shards, and each worker runs ONE canonical root per ShellCheck process, so a
+# run holds at most JOBS concurrent ShellCheck processes. Diagnostics replay
+# in stable shard/root order. FM_LINT_JOBS=1 changes concurrency, not diagnostics
+# or exit selection.
 # --partition <k>of<n> splits the selected inventory across n CI runners,
 # each with those same concurrency-limited workers. Partitions of the full
 # canonical set are complete, disjoint, and byte-weight balanced; --list-files
@@ -120,7 +116,7 @@
 #   fm-lint.sh                         lint the context-selected file set (see above)
 #   fm-lint.sh --fast [path]...       local lint with extended analysis disabled
 #   fm-lint.sh <path>...               lint explicit roots with the same config
-#   fm-lint.sh --jobs <1-4> [path]...  override concurrent worker count
+#   fm-lint.sh --jobs <1|2> [path]...  override concurrent worker count
 #   fm-lint.sh --partition <k>of<n>     lint one canonical CI partition (see fallback above)
 #   fm-lint.sh --changed ...            lint changed canonical roots (CI pull requests keep source-aware analysis; sourced helpers and lint-definition files upgrade to the full set)
 #   fm-lint.sh --telemetry <path> ...  write a quiet metrics snapshot
@@ -250,11 +246,10 @@ fm_lint_classify_root() {  # <rc> <root-stderr-file>
 }
 
 # Run one ShellCheck invocation under the given deadline and the per-root
-# address-space limit, from the given source view when one is named, returning
-# its exit status in FM_LINT_LAST_RC.
-fm_lint_exec_root() {  # <path> <view-or-empty> <stdout-file> <stderr-file> <rss-file> <seconds> <args...>
-  local path=$1 view=$2 root_out=$3 root_err=$4 rss_file=$5 seconds=$6 invocation_rc=0
-  shift 6
+# address-space limit, returning its exit status in FM_LINT_LAST_RC.
+fm_lint_exec_root() {  # <path> <stdout-file> <stderr-file> <rss-file> <seconds> <args...>
+  local path=$1 root_out=$2 root_err=$3 rss_file=$4 seconds=$5 invocation_rc=0
+  shift 5
   if [ "${FM_LINT_INTERNAL_BOUNDED:-none}" != none ]; then
     # The watchdog runs in a process group of its own (the same setpgrp hop the
     # workers use), so the owner's TERM-then-KILL group sweep cannot kill it
@@ -263,9 +258,7 @@ fm_lint_exec_root() {  # <path> <view-or-empty> <stdout-file> <stderr-file> <rss
     # check still starts the same terminate-then-kill escalation; the worker
     # names itself as that owner before the launch, so a worker that dies while
     # the watchdog is still starting is detected too.
-    # The re-entered payload starts from the repository root, so the root's
-    # source view travels to --internal-root, which enters it before exec.
-    ( FM_LINT_INTERNAL_VIEW=$view FM_EXEC_TIMED_OWNER_PID=$$ exec "${FM_LINT_PERL_BIN:-perl}" -e 'setpgrp(0, 0) or die "setpgrp: $!"; exec @ARGV or die "exec: $!"' \
+    ( FM_EXEC_TIMED_OWNER_PID=$$ exec "${FM_LINT_PERL_BIN:-perl}" -e 'setpgrp(0, 0) or die "setpgrp: $!"; exec @ARGV or die "exec: $!"' \
         "${BASH:-bash}" "$SELF" --internal-timed \
         "$seconds" "$FM_LINT_INTERNAL_GRACE" \
         "${BASH:-bash}" "$SELF" --internal-root "$rss_file" "$FM_LINT_INTERNAL_MEMORY_KIB" \
@@ -274,8 +267,7 @@ fm_lint_exec_root() {  # <path> <view-or-empty> <stdout-file> <stderr-file> <rss
     wait "$FM_LINT_WORKER_RUN_PID" || invocation_rc=$?
     FM_LINT_WORKER_RUN_PID=
   else
-    ( { [ -z "$view" ] || cd "$view" || exit 2; }
-      exec "$FM_LINT_SHELLCHECK" "$@" -- "$path" ) > "$root_out" 2> "$root_err" &
+    "$FM_LINT_SHELLCHECK" "$@" -- "$path" > "$root_out" 2> "$root_err" &
     FM_LINT_WORKER_RUN_PID=$!
     wait "$FM_LINT_WORKER_RUN_PID" || invocation_rc=$?
     FM_LINT_WORKER_RUN_PID=
@@ -294,7 +286,7 @@ fm_lint_run_root() {  # <index> <path> <output-dir> <shard-index>
   local fallback_err="$output_dir/root.$shard_index.$index.fallback.err"
   local fallback_rss="$output_dir/root.$shard_index.$index.fallback.rss"
   local start_ms end_ms duration_ms invocation_rc=0 reason rss_kib initial_rc initial_reason
-  local fallback_secs view=
+  local fallback_secs
   local final_follow_sources=${FM_LINT_INTERNAL_FOLLOW_SOURCES:-1}
   local -a fallback_args
   start_ms=$(fm_lint_now_ms)
@@ -307,21 +299,8 @@ fm_lint_run_root() {  # <index> <path> <output-dir> <shard-index>
     printf 'fm-lint: begin %s (shard %s, %s mode)\n' \
       "$path" "$shard_index" "${FM_LINT_INTERNAL_MODE:-unknown}" >&2
   fi
-  if [ "${FM_LINT_INTERNAL_FOLLOW_SOURCES:-1}" -eq 1 ] && [ "${FM_LINT_DEDUPE_SOURCES:-1}" -eq 1 ]; then
-    case "$path" in
-      /*|*..*) ;;
-      *)
-        if [ -f "$path" ]; then
-          view="$output_dir/view.$shard_index"
-          rm -rf "$view"
-          fm_lint_build_view "$path" "$view" || { rm -rf "$view"; view=; }
-        fi
-        ;;
-    esac
-  fi
-  fm_lint_exec_root "$path" "$view" "$root_out" "$root_err" "$rss_file" \
+  fm_lint_exec_root "$path" "$root_out" "$root_err" "$rss_file" \
     "$FM_LINT_INTERNAL_ROOT_SECS" "${FM_LINT_WORKER_ARGS[@]}"
-  [ -z "$view" ] || rm -rf "$view"
   invocation_rc=$FM_LINT_LAST_RC
   reason=$(fm_lint_classify_root "$invocation_rc" "$root_err")
   initial_rc=$invocation_rc
@@ -345,9 +324,7 @@ fm_lint_run_root() {  # <index> <path> <output-dir> <shard-index>
       [ "$arg" = --external-sources ] || fallback_args+=("$arg")
     done
     [ -z "$LOCAL_NOX_EXCLUDE" ] || fallback_args+=("--exclude=$LOCAL_NOX_EXCLUDE")
-    # The retry follows no sources, so it needs no deduplicated view and
-    # analyzes the root in the repository itself.
-    fm_lint_exec_root "$path" "" "$fallback_out" "$fallback_err" "$fallback_rss" \
+    fm_lint_exec_root "$path" "$fallback_out" "$fallback_err" "$fallback_rss" \
       "$fallback_secs" "${fallback_args[@]}"
     final_follow_sources=0
     invocation_rc=$FM_LINT_LAST_RC
@@ -383,80 +360,6 @@ fm_lint_run_root() {  # <index> <path> <output-dir> <shard-index>
       "$path" "$reason" "$invocation_rc" "$duration_ms" "$rss_kib" >&2
   fi
   return "$invocation_rc"
-}
-
-# ShellCheck re-parses and re-analyzes a sourced file at every include site, so
-# a library reached through several paths costs its full size once per path and
-# a root's cost tracks its expanded include tree rather than the unique graph.
-# The view builder gives one root a private mirror of the repository in which
-# each library is included by directive once, at its first top-level site in
-# ShellCheck's traversal order, and later top-level sites in non-test files
-# become source=/dev/null. Indented sites (functions, subshells, conditionals)
-# are scope-dependent, so they are neither deduped nor counted as a first site.
-# Every function and variable stays visible where it first appeared, so the
-# findings are identical while the work drops toward the unique graph. Test
-# files keep every site because they source inside subshells, where a second
-# include changes the findings. FM_LINT_DEDUPE_SOURCES=0 disables the view.
-FM_LINT_VIEW_PERL=$(cat <<'PERL'
-use strict;
-use warnings;
-use File::Basename qw(dirname);
-use File::Path qw(make_path);
-use Cwd qw(getcwd);
-my ($root, $dest) = @ARGV;
-my $cwd = getcwd();
-my %seen = ($root => 1);
-my %written;
-sub visit {
-  my ($path) = @_;
-  return if $written{$path}++;
-  my @lines;
-  if (open(my $in, '<', $path)) { @lines = <$in>; close $in; }
-  for (my $i = 0; $i <= $#lines; $i++) {
-    next unless $lines[$i] =~ m{^#\s*shellcheck\s+source=(\S+)\s*$};
-    my $target = $1;
-    next if $target eq '/dev/null' or !-f $target;
-    my $j = $i + 1;
-    $j++ while $j <= $#lines and $lines[$j] =~ /^\s*(#.*)?$/;
-    next unless $j <= $#lines and $lines[$j] =~ /^(?:\.|source)\s/;
-    if ($seen{$target}) {
-      # Test files stay per-site: they source inside subshells whose scoping
-      # decides findings such as SC2031.
-      $lines[$i] =~ s{source=\S+}{source=/dev/null} unless $path =~ m{^tests/};
-      next;
-    }
-    $seen{$target} = 1;
-    visit($target);
-  }
-  my $out = "$dest/$path";
-  make_path(dirname($out));
-  open(my $o, '>', $out) or die "$out: $!";
-  print $o @lines;
-  close $o;
-}
-visit($root);
-# Mirror the rest of the tree by symlink so sources reached without a
-# directive still resolve exactly as in the real tree.
-sub mirror {
-  my ($rel) = @_;
-  my $src = $rel eq '' ? $cwd : "$cwd/$rel";
-  my $dst = $rel eq '' ? $dest : "$dest/$rel";
-  opendir(my $d, $src) or return;
-  my @entries = grep { $_ ne '.' && $_ ne '..' && $_ ne '.git' } readdir $d;
-  closedir $d;
-  for my $e (@entries) {
-    my $r = $rel eq '' ? $e : "$rel/$e";
-    if (-d "$dst/$e" && !-l "$dst/$e") { mirror($r); next; }
-    next if -e "$dst/$e" || -l "$dst/$e";
-    symlink("$src/$e", "$dst/$e");
-  }
-}
-mirror('');
-PERL
-)
-
-fm_lint_build_view() {  # <root-path> <view-dir>
-  perl -e "$FM_LINT_VIEW_PERL" -- "$1" "$2"
 }
 
 fm_lint_worker() {  # <manifest> <output-dir> <shard-index>
@@ -515,8 +418,7 @@ fi
 # Private per-root payload mode used only by the bounded runner above: apply
 # the per-process address-space limit (a positive KiB count), then exec
 # /usr/bin/time for the per-root peak-RSS record when it is available, else the
-# tool itself, from the root's source view when FM_LINT_INTERNAL_VIEW names one.
-# A limit the host cannot apply exits 97 so the parent reports
+# tool itself. A limit the host cannot apply exits 97 so the parent reports
 # limit-unavailable instead of running uncapped.
 if [ "${1:-}" = "--internal-root" ]; then
   [ "${FM_LINT_INTERNAL:-}" = 1 ] || {
@@ -539,7 +441,6 @@ if [ "${1:-}" = "--internal-root" ]; then
       "$internal_memory_kib" >&2
     exit 97
   }
-  [ -z "${FM_LINT_INTERNAL_VIEW:-}" ] || cd "$FM_LINT_INTERNAL_VIEW" || exit 2
   if [ -x /usr/bin/time ]; then
     if [ "$(uname)" = Darwin ]; then
       exec /usr/bin/time -l -o "$internal_rss_file" "$@"
@@ -819,16 +720,7 @@ fm_lint_run_backend_purity() {
   }
 }
 
-# Default concurrency follows the machine but stays inside the 1-4 bound: one
-# ShellCheck root holds over a gigabyte, so more workers than cores or four buys
-# nothing. An unknown CPU count keeps the historical two.
-JOBS=${FM_LINT_JOBS:-}
-if [ -z "$JOBS" ]; then
-  JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || printf '2')
-  case "$JOBS" in ''|*[!0-9]*) JOBS=2 ;; esac
-  [ "$JOBS" -ge 2 ] || JOBS=2
-  [ "$JOBS" -le 4 ] || JOBS=4
-fi
+JOBS=${FM_LINT_JOBS:-2}
 TELEMETRY=${FM_LINT_TELEMETRY:-}
 FAST=0
 ANALYSIS_MODE=full
@@ -839,7 +731,7 @@ LIST_FILES=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --jobs)
-      [ "$#" -ge 2 ] || { printf 'fm-lint.sh: --jobs requires 1 to 4.\n' >&2; exit 2; }
+      [ "$#" -ge 2 ] || { printf 'fm-lint.sh: --jobs requires 1 or 2.\n' >&2; exit 2; }
       JOBS=$2
       shift 2
       ;;
@@ -893,8 +785,8 @@ while [ "$#" -gt 0 ]; do
 done
 
 case "$JOBS" in
-  1|2|3|4) ;;
-  *) printf 'fm-lint.sh: jobs must be between 1 and 4, got %s.\n' "$JOBS" >&2; exit 2 ;;
+  1|2) ;;
+  *) printf 'fm-lint.sh: jobs must be 1 or 2, got %s.\n' "$JOBS" >&2; exit 2 ;;
 esac
 
 PARTITION_INDEX=
@@ -1237,9 +1129,9 @@ ROOT_GRACE=${FM_LINT_ROOT_GRACE:-5}
 # tests/fm-pending-reply.test.sh, and
 # tests/fm-launch-prompt-signals-live-e2e.test.sh. CI runs one root per
 # lint job, so worst-case resident demand is ~8 GiB plus runner overhead,
-# inside the 16 GiB runner. Local lint defaults to one worker per CPU (two to
-# four); each such cap allows ~8 GiB resident plus host overhead, so use
-# FM_LINT_JOBS=1 on smaller local machines. A root that exceeds its cap fails by name.
+# inside the 16 GiB runner. Local lint defaults to two workers; two such
+# caps allow ~16 GiB resident plus host overhead, so use FM_LINT_JOBS=1 on
+# smaller local machines. A root that exceeds its cap fails by name.
 # Never disable, narrow, or redirect source-following to fit a root under
 # the cap. The roots sidecar records each root's peak RSS; roots peaking
 # above about 3 GiB resident are reduction candidates,
@@ -1367,28 +1259,26 @@ fi
   printf 'meta\t%s\t%s\n' 'timing_mechanism' "$BOUND_MECH"
 } >> "$ROOTS_LOG"
 
-SHARD_COUNT=4
+SHARD_COUNT=2
 worker=0
 while [ "$worker" -lt "$SHARD_COUNT" ]; do
   : > "$TMP_ROOT/manifest.$worker"
   worker=$((worker + 1))
 done
 
-WORKER_LOADS=(0 0 0 0)
+WORKER_LOADS=(0 0)
 if [ "$ROOT_COUNT" -gt 0 ]; then
   fm_lint_root_weights > "$WEIGHTS" || exit $?
 
-  # Largest-first deterministic greedy assignment balances the worker queues
-  # without affecting replay order. Direct bytes are a stable portable
+  # Largest-first deterministic greedy assignment balances the two worker
+  # queues without affecting replay order. Direct bytes are a stable portable
   # proxy after the expensive dynamic adapter source fan-out is cut.
   LC_ALL=C sort -t "$TAB" -k1,1nr -k2,2n "$WEIGHTS" > "$WEIGHTS.sorted"
   while IFS="$TAB" read -r weight index path; do
     worker=0
-    for candidate in 1 2 3; do
-      if [ "${WORKER_LOADS[candidate]}" -lt "${WORKER_LOADS[worker]}" ]; then
-        worker=$candidate
-      fi
-    done
+    if [ "${WORKER_LOADS[1]}" -lt "${WORKER_LOADS[0]}" ]; then
+      worker=1
+    fi
     printf '%s\t%s\n' "$index" "$path" >> "$TMP_ROOT/manifest.$worker"
     WORKER_LOADS[worker]=$((WORKER_LOADS[worker] + weight))
   done < "$WEIGHTS.sorted"
@@ -1491,18 +1381,23 @@ fm_lint_wait_workers() {
 
 overall_rc=0
 if [ "$ROOT_COUNT" -gt 0 ]; then
-  worker=0
-  while [ "$worker" -lt "$SHARD_COUNT" ]; do
-    if [ "${#ACTIVE_PIDS[@]}" -ge "$JOBS" ]; then
-      wait "${ACTIVE_PIDS[0]}" 2>/dev/null || true
-      ACTIVE_PIDS=("${ACTIVE_PIDS[@]:1}")
-    fi
-    fm_lint_start_worker "$worker"
-    worker=$((worker + 1))
-  done
-  fm_lint_wait_workers
+  if [ "$JOBS" -eq 1 ]; then
+    worker=0
+    while [ "$worker" -lt "$SHARD_COUNT" ]; do
+      fm_lint_start_worker "$worker"
+      fm_lint_wait_workers
+      worker=$((worker + 1))
+    done
+  else
+    worker=0
+    while [ "$worker" -lt "$SHARD_COUNT" ]; do
+      fm_lint_start_worker "$worker"
+      worker=$((worker + 1))
+    done
+    fm_lint_wait_workers
+  fi
 
-  # Replay every stable shard in deterministic order and select the first nonzero
+  # Replay both stable shards in deterministic order and select the first nonzero
   # shard status. ShellCheck processes every root in a shard after earlier findings.
   worker=0
   while [ "$worker" -lt "$SHARD_COUNT" ]; do
@@ -1660,8 +1555,6 @@ EOF
     printf 'source_target_count\t%s\n' "$source_targets"
     printf 'shard_1_weight_bytes\t%s\n' "${WORKER_LOADS[0]}"
     printf 'shard_2_weight_bytes\t%s\n' "${WORKER_LOADS[1]:-0}"
-    printf 'shard_3_weight_bytes\t%s\n' "${WORKER_LOADS[2]:-0}"
-    printf 'shard_4_weight_bytes\t%s\n' "${WORKER_LOADS[3]:-0}"
     printf 'wall_seconds\t%s\n' "$((TELEMETRY_END_EPOCH - TELEMETRY_START_EPOCH))"
     printf 'worker_wall_sum_seconds\t%s\n' "$timing_worker_wall"
     printf 'max_worker_wall_seconds\t%s\n' "$max_worker_wall"
