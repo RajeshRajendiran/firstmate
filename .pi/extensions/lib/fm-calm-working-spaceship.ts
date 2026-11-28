@@ -243,6 +243,7 @@ export function createCalmWorkingSpaceshipAnimation(): CalmWorkingSpaceshipAnima
       working = active;
       if (active) {
         easeMovesRemaining = 0;
+        nextMoveIn = CALM_WORKING_SPACESHIP_TICKS_PER_MOVE;
       } else {
         // Settle: ease the pace from the cruise cadence back into the drift cadence.
         // The first eased move runs at the cruise pace, then each later move waits one
@@ -259,7 +260,9 @@ export function createCalmWorkingSpaceshipAnimation(): CalmWorkingSpaceshipAnima
       ticks += 1;
       if (working) {
         phase = (phase + CALM_WORKING_SPACESHIP_WORKING_PHASES_PER_TICK) % STAR_CYCLE.length;
-        if (ticks % CALM_WORKING_SPACESHIP_TICKS_PER_MOVE !== 0) return;
+        nextMoveIn -= 1;
+        if (nextMoveIn > 0) return;
+        nextMoveIn = CALM_WORKING_SPACESHIP_TICKS_PER_MOVE;
         if (span <= 0) {
           position = 0;
           return;

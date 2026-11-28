@@ -4147,6 +4147,40 @@ check(
 
 // --- Working: single-row compact warp sprite, faster twinkle, streaks stream left --
 {
+  const delayedStart = createCalmWorkingSpaceshipAnimation();
+  delayedStart.render(44);
+  for (let step = 0; step < 3; step += 1) delayedStart.tick();
+  delayedStart.setWorking(true);
+  delayedStart.render(44);
+  for (let step = 1; step < CALM_WORKING_SPACESHIP_TICKS_PER_MOVE; step += 1) {
+    delayedStart.tick();
+    if (step === 1) delayedStart.setWorking(true);
+    check(delayedStart.position() === 0, `warp moved after only ${step} active ticks`);
+  }
+  delayedStart.tick();
+  check(delayedStart.position() === 1, "warp did not move on its fourth active tick after idle");
+  for (let step = 1; step < CALM_WORKING_SPACESHIP_TICKS_PER_MOVE; step += 1) {
+    delayedStart.tick();
+    check(delayedStart.position() === 1, `warp's next move came after only ${step} active ticks`);
+  }
+  delayedStart.tick();
+  check(delayedStart.position() === 2, "warp did not keep its four-tick cadence after the first move");
+
+  const restarted = createCalmWorkingSpaceshipAnimation();
+  restarted.render(44);
+  restarted.setWorking(true);
+  for (let step = 0; step < CALM_WORKING_SPACESHIP_TICKS_PER_MOVE; step += 1) restarted.tick();
+  check(restarted.position() === 1, "first run did not reach its first cruise column");
+  restarted.setWorking(false);
+  for (let step = 0; step < 3; step += 1) restarted.tick();
+  restarted.setWorking(true);
+  for (let step = 1; step < CALM_WORKING_SPACESHIP_TICKS_PER_MOVE; step += 1) {
+    restarted.tick();
+    check(restarted.position() === 1, `restarted warp moved after only ${step} active ticks`);
+  }
+  restarted.tick();
+  check(restarted.position() === 2, "restarted warp did not wait four active ticks");
+
   const animation = createCalmWorkingSpaceshipAnimation();
   animation.render(44);
   animation.setWorking(true);
