@@ -51,12 +51,12 @@ FM_HARNESS_RE='claude|codex|opencode|grok|kimi|^pi$|^pi-signed$|^omp$|^agy$'
 # session that asked for the command. Verified on omp 18.8.0 through 18.8.4: a
 # `name`d bash call running bin/fm-session-start.sh recorded the broker in
 # state/.lock, where it outlived every session and pinned the lock.
-fm_omp_daemon_worker() {  # <args>
-  local rest
-  case "$1" in *" "*) ;; *) return 1 ;; esac
-  rest=${1#* }
-  case "${rest%% *}" in
-    __omp_worker_*) return 0 ;;
+fm_omp_daemon_worker() {  # <args> <comm>
+  local args=$1 comm=${2:-} base
+  base=${comm##*/}
+  [ "$base" = omp ] || return 1
+  case "$args" in
+    omp\ __omp_worker_* | /omp\ __omp_worker_* | /*/omp\ __omp_worker_*) return 0 ;;
   esac
   return 1
 }
@@ -142,7 +142,7 @@ FM_HARNESS_IS_CLAUDE=0
 fm_harness_process_matches() {  # <comm> <args>
   local comm=$1 args=$2 base argv0 name
   FM_HARNESS_IS_CLAUDE=0
-  fm_omp_daemon_worker "$args" && return 1
+  fm_omp_daemon_worker "$args" "$comm" && return 1
   base=$(basename -- "$comm")
   if printf '%s' "$base" | grep -qE "$FM_HARNESS_RE"; then
     case "$base" in *claude*) FM_HARNESS_IS_CLAUDE=1 ;; esac
@@ -616,7 +616,7 @@ fm_harness_ancestry_pids() {
     # An omp daemon worker ends the walk with no verdict: everything above it
     # belongs to whichever omp launched that shared worker, not to the session
     # that asked for this command (see fm_omp_daemon_worker).
-    fm_omp_daemon_worker "$FM_PROC_ARGS" && break
+    fm_omp_daemon_worker "$FM_PROC_ARGS" "$FM_PROC_COMM" && break
     if fm_harness_process_matches "$FM_PROC_COMM" "$FM_PROC_ARGS"; then
       printf '%s\n' "$pid"
       printed=1
@@ -651,7 +651,7 @@ fm_harness_ancestry_under_omp_worker() {
   local pid=$$
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
     fm_proc_info "$pid" || return 1
-    fm_omp_daemon_worker "$FM_PROC_ARGS" && return 0
+    fm_omp_daemon_worker "$FM_PROC_ARGS" "$FM_PROC_COMM" && return 0
     fm_harness_process_matches "$FM_PROC_COMM" "$FM_PROC_ARGS" && return 1
     pid=$FM_PROC_PPID
     case "$pid" in '' | *[!0-9]*) return 1 ;; esac

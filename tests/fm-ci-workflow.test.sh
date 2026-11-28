@@ -725,6 +725,9 @@ RUBY
 
 test_ci_keeps_the_timecap_safeguards() {
   ruby -ryaml - "$CI_WORKFLOW" <<'RUBY' || fail "CI timecap safeguards"
+require "open3"
+require "tmpdir"
+require "fileutils"
 doc = YAML.load_file(ARGV[0])
 jobs = doc.fetch("jobs")
 lint = jobs.fetch("lint")
@@ -742,8 +745,41 @@ raise "lint checkout must fetch full history for --changed" unless steps.any? { 
   s["uses"].to_s.include?("actions/checkout@") && s.dig("with", "fetch-depth") == 0
 }
 lint_run = steps.find { |s| s["name"] == "Lint canonical partition" } or raise "lint step missing"
-raise "PR lint must pass --changed" unless lint_run.fetch("run").include?("--changed")
-raise "lint must keep FM_LINT_JOBS=1" unless lint_run.dig("env", "FM_LINT_JOBS") == "1"
+
+run_workflow_step = lambda do |step, overrides = {}|
+  Dir.mktmpdir("fm-ci-workflow-step") do |dir|
+    FileUtils.mkdir_p(File.join(dir, "bin"))
+    log = File.join(dir, "invocation")
+    stub = <<~'SH'
+      #!/usr/bin/env bash
+      printf '%s\0' "${0##*/}" "$@" > "$FM_TEST_INVOCATION"
+    SH
+    %w[fm-lint.sh fm-test-run.sh fm-ci-budget-warn.sh].each do |name|
+      path = File.join(dir, "bin", name)
+      File.write(path, stub)
+      File.chmod(0755, path)
+    end
+    command = step.fetch("run")
+      .gsub("${{ matrix.partition }}", "2")
+      .gsub("${{ strategy.job-total }}", "4")
+    step_env = step.fetch("env", {}).transform_values(&:to_s)
+    env = step_env.merge(overrides).merge(
+      "RUNNER_TEMP" => File.join(dir, "runner-temp"),
+      "FM_TEST_INVOCATION" => log
+    )
+    output, status = Open3.capture2e(env, "bash", "-euo", "pipefail", "-c", command, chdir: dir)
+    raise "workflow run step failed: #{output}" unless status.success?
+    values = File.binread(log).split("\0")
+    [values.shift, values]
+  end
+end
+
+lint_name, lint_args = run_workflow_step.call(lint_run, "FM_LINT_CHANGED" => "1")
+raise "PR lint must invoke fm-lint.sh" unless lint_name == "fm-lint.sh"
+raise "PR lint must invoke the changed-file selection" unless lint_args.include?("--changed")
+raise "lint must pass FM_LINT_JOBS=1" unless lint_run.dig("env", "FM_LINT_JOBS") == "1"
+_, unchanged_lint_args = run_workflow_step.call(lint_run, "FM_LINT_CHANGED" => "0")
+raise "non-PR lint must not request changed-file selection" if unchanged_lint_args.include?("--changed")
 
 serial = jobs.fetch("tests-portable-serial")
 raise "serial timeout-minutes must stay 30" unless serial.fetch("timeout-minutes") == 30
@@ -760,16 +796,23 @@ raise "serial matrix must be 19 shards" unless shards == (1..19).to_a
   raise "#{name} tool cache key must hash the installer scripts" unless tool_cache.dig("with", "key").to_s.include?(installer_hash)
 end
 
-%w[tests-portable-parallel-1 tests-portable-parallel-2].each do |name|
+%w[tests-portable-parallel-1 tests-portable-parallel-2].each_with_index do |name, index|
   job = jobs.fetch(name)
-  run = job.fetch("steps").find { |s| s["run"].to_s.include?("fm-test-run.sh --lane") } or raise "#{name} run step missing"
-  raise "#{name} must run with --jobs 2" unless run.fetch("run").include?("--jobs 2")
+  shard = index + 1
+  run = job.fetch("steps").find { |s| s["name"] == "Run portable parallel shard #{shard}" } or raise "#{name} run step missing"
+  invoked, args = run_workflow_step.call(run)
+  expected = ["--lane", "portable-parallel-#{shard}", "--jobs", "2"]
+  raise "#{name} must invoke fm-test-run.sh" unless invoked == "fm-test-run.sh"
+  raise "#{name} must invoke the two-job lane" unless args.each_cons(expected.length).any? { |slice| slice == expected }
 end
 
 agg = jobs.fetch("tests-timing-aggregate")
 raise "timing aggregate must depend on lint" unless Array(agg["needs"]).include?("lint")
-agg_run = agg.fetch("steps").find { |s| s["run"].to_s.include?("fm-ci-budget-warn.sh") } or raise "budget warn step missing"
+agg_run = agg.fetch("steps").find { |s| s["name"] == "Warn when a lane exceeds the healthy 20-minute budget" } or raise "budget warn step missing"
 raise "budget warn must stay a warning, not a failing gate" if agg_run["continue-on-error"]
+agg_invoked, agg_args = run_workflow_step.call(agg_run)
+raise "budget warning must invoke fm-ci-budget-warn.sh" unless agg_invoked == "fm-ci-budget-warn.sh"
+raise "budget warning must receive aggregate and lint telemetry paths" unless agg_args.length == 2 && agg_args[0].end_with?("fm-test-timing-aggregate.json") && agg_args[1].end_with?("fm-lint-aggregate")
 lint_up = lint.fetch("steps").find { |s| s["name"] == "Upload lint telemetry" } or raise "lint telemetry upload missing"
 raise "lint telemetry upload must not fail the lint job when a partition has no files" unless lint_up.dig("with", "if-no-files-found") == "warn"
 raise "lint telemetry download must stay a hard dependency of the aggregate" unless agg.fetch("steps").any? { |s| s["name"] == "Download lint telemetry" }

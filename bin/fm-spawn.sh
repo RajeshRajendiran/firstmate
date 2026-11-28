@@ -3240,12 +3240,31 @@ case "$ARG3" in
   RAW_LAUNCH=1
   LAUNCH=$ARG3
   HARNESS=""
+  RAW_ENV_PREFIX=0
+  RAW_ENV_SKIP=0
   for word in $LAUNCH; do
-    case "$word" in [A-Za-z_]*=*) continue ;; *)
-      HARNESS=$(basename "$word")
-      break
+    if [ "$RAW_ENV_SKIP" -eq 1 ]; then
+      RAW_ENV_SKIP=0
+      continue
+    fi
+    case "$word" in
+    [A-Za-z_]*=*) continue ;;
+    env | */env | command | exec)
+      RAW_ENV_PREFIX=1
+      continue
       ;;
     esac
+    if [ "$RAW_ENV_PREFIX" -eq 1 ]; then
+      case "$word" in
+      -u | --unset | -C | --chdir)
+        RAW_ENV_SKIP=1
+        continue
+        ;;
+      -i | --ignore-environment | -0 | --null | -- | -u?* | -C?* | --unset=* | --chdir=* | -* ) continue ;;
+      esac
+    fi
+    HARNESS=$(basename "$word")
+    break
   done
   ;;
 '')

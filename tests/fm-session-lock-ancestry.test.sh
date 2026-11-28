@@ -1681,8 +1681,8 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 case "$pid:$field:${FM_TEST_OMP_SHAPE:-broker}" in
-  800:comm=:*) printf '%s\n' /opt/homebrew/Cellar/omp/18.8.4/bin/omp ;;
-  800:args=:*) printf '%s\n' '/opt/homebrew/Cellar/omp/18.8.4/bin/omp __omp_worker_daemon_broker' ;;
+  800:comm=:*) printf '%s\n' '/Users/First Mate/.local/bin/omp' ;;
+  800:args=:*) printf '%s\n' '/Users/First Mate/.local/bin/omp __omp_worker_daemon_broker' ;;
   800:ppid=:*) printf '%s\n' 700 ;;
   700:comm=:*) printf '%s\n' omp ;;
   700:args=:*) printf '%s\n' 'omp --resume 01a0d36d' ;;

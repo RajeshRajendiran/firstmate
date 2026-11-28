@@ -738,6 +738,55 @@ test_codex_account_list_refusals() {
   pass "a Codex list refuses a missing, undeclared, newline, signed-out, raw-override, or malformed choice"
 }
 
+test_account_lists_refuse_env_wrapper_overrides() {
+  local out rc harness var assignment id n root_var
+  local -a variables
+  for harness in claude codex; do
+    new_case "${harness}-env-wrapper" "$harness"
+    if [ "$harness" = claude ]; then
+      signed_in_claude_root "$CASE/work"
+      declare_accounts "$CASE/work"
+      variables=(CLAUDE_CONFIG_DIR CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY CLAUDE_CODE_USE_ANTHROPIC_AWS CLAUDE_CODE_USE_MANTLE ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_PROFILE ANTHROPIC_FEDERATION_RULE_ID)
+    else
+      signed_in_codex_home "$CASE/work"
+      declare_codex_accounts "$CASE/work"
+      variables=(CODEX_HOME CODEX_API_KEY CODEX_ACCESS_TOKEN)
+    fi
+    n=0
+    for var in "${variables[@]}"; do
+      n=$((n + 1))
+      id="acct-${harness}-env-wrapper-$n"
+      assignment="$var=override"
+      case "$var" in CLAUDE_CONFIG_DIR | CODEX_HOME) assignment="$var=$CASE/other" ;; esac
+      out=$(spawn_ship "$id" --account "$CASE/work" --harness "env $assignment $harness"); rc=$?
+      expect_code 1 "$rc" "env must not override a selected $harness account through $var: $out"
+      assert_refused_before_launch "$id" "$out" "the raw launch command sets $var"
+    done
+    root_var=CLAUDE_CONFIG_DIR
+    [ "$harness" != codex ] || root_var=CODEX_HOME
+    id="acct-${harness}-env-wrapper-unset-root"
+    out=$(spawn_ship "$id" --account "$CASE/work" --harness "env -u $root_var $harness"); rc=$?
+    expect_code 1 "$rc" "env must not unset the selected $harness root: $out"
+    assert_refused_before_launch "$id" "$out" "the raw launch command unsets $root_var"
+    id="acct-${harness}-env-wrapper-clear"
+    out=$(spawn_ship "$id" --account "$CASE/work" --harness "env -i $harness"); rc=$?
+    expect_code 1 "$rc" "env -i must not clear a selected $harness account: $out"
+    assert_refused_before_launch "$id" "$out" "env option '-i' clears the selected account environment"
+
+    new_case "${harness}-ordinary-env-wrapper" "$harness"
+    if [ "$harness" = claude ]; then declare_accounts ordinary; else declare_codex_accounts ordinary; fi
+    id="acct-${harness}-ordinary-home"
+    out=$(spawn_ship "$id" --account ordinary --harness "HOME=$CASE/other $harness"); rc=$?
+    expect_code 1 "$rc" "a raw HOME override must not change the ordinary $harness account: $out"
+    assert_refused_before_launch "$id" "$out" "the raw launch command sets HOME"
+    id="acct-${harness}-ordinary-unset-home"
+    out=$(spawn_ship "$id" --account ordinary --harness "env -u HOME $harness"); rc=$?
+    expect_code 1 "$rc" "env must not unset HOME for an ordinary $harness account: $out"
+    assert_refused_before_launch "$id" "$out" "the raw launch command unsets HOME"
+  done
+  pass "declared Claude and Codex accounts refuse wrapper root and credential overrides"
+}
+
 test_codex_account_list_leaves_secondmates_alone() {
   local out rc id=codex-list-sm
   new_case codex-list-secondmate codex
@@ -782,5 +831,6 @@ test_no_codex_account_list_keeps_today
 test_codex_account_list_launches_the_named_entry
 test_codex_account_list_refusals
 test_codex_account_list_leaves_secondmates_alone
+test_account_lists_refuse_env_wrapper_overrides
 
 echo "# all fm-worker-account tests passed"
