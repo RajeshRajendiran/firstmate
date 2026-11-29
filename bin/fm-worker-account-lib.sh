@@ -30,10 +30,9 @@
 # passes --provider <that provider>, because without it Pi may resolve a
 # provider-prefixed model under another authenticated provider. A raw Pi
 # launch command is launched verbatim and cannot receive that flag, so a home
-# with config/pi-account refuses raw Pi launches. A raw Claude launch command
-# runs after the pinned root and shed credentials are applied, so its own
-# leading CLAUDE_CONFIG_DIR or shed-credential assignment would override the
-# pin; a home with config/claude-account refuses such a command.
+# with config/pi-account refuses raw Pi launches. A selected Claude or Codex
+# account accepts only a direct raw invocation of that runner; shell wrappers
+# and control syntax can change its environment or launch another command.
 #
 # The sign-in check asks the runner itself, with only HOME, PATH, TMPDIR,
 # USER, LOGNAME, and the selected root in its environment, so a credential
@@ -401,8 +400,7 @@ fm_worker_account_request_valid() {
 fm_worker_account_select() {
   local harness=$1 config=$2 model=$3 executable=$4 raw=${5:-} mate=${6:-} account=${7:-}
   local selection declared root providers word provider='' selected_config setting listed count
-  local list_file pin_file label root_var ordinary_root raw_word raw_index raw_env raw_unset_var raw_advance raw_protected_vars
-  local -a raw_words=()
+  local list_file pin_file label root_var ordinary_root raw_executable
   fm_worker_account_request_valid "$account" "$harness" || return 1
   list_file=$(fm_worker_account_list_file "$harness") || list_file=
   pin_file=$(fm_worker_account_file "$harness") || pin_file=
@@ -480,81 +478,22 @@ fm_worker_account_select() {
   fi
   case "$harness" in
   claude | codex)
-    root_var=$(fm_worker_account_root_var "$harness")
-    raw_protected_vars="$root_var $(fm_worker_account_shed_vars "$harness")"
-    [ -n "$root" ] || raw_protected_vars="$raw_protected_vars HOME"
-    read -r -a raw_words <<< "$raw"
-    raw_index=0
-    raw_env=0
-    while [ "$raw_index" -lt "${#raw_words[@]}" ]; do
-      raw_word=${raw_words[$raw_index]}
-      case "$raw_word" in
-      [A-Za-z_]*=*)
-        case " $raw_protected_vars " in
-        *" ${raw_word%%=*} "*)
-          echo "error: $setting pins $label workers, but the raw launch command sets ${raw_word%%=*}, which would override the pinned account; remove ${raw_word%%=*} from the raw command, or change or remove $setting" >&2
-          return 1
-          ;;
-        esac
-        raw_index=$((raw_index + 1))
-        continue
+    if [ -n "$raw" ]; then
+      case "$raw" in
+      *';'* | *'|'* | *'&'* | *'<'* | *'>'* | *'$'* | *'`'* | *'('* | *')'* | *$'\n'* | *$'\r'*)
+        echo "error: $setting selects a $label account, so a raw launch must invoke $harness directly without shell wrappers or control syntax" >&2
+        return 1
         ;;
       esac
-      if [ "$raw_env" -eq 1 ]; then
-        raw_unset_var=
-        raw_advance=1
-        case "$raw_word" in
-        --) ;;
-        -i | --ignore-environment)
-          echo "error: $setting pins $label workers, but env option '$raw_word' clears the selected account environment" >&2
-          return 1
-          ;;
-        -0 | --null | -v | --debug) ;;
-        -u | --unset)
-          raw_advance=2
-          raw_unset_var=${raw_words[$((raw_index + 1))]:-}
-          ;;
-        -u?*) raw_unset_var=${raw_word#-u} ;;
-        -C | --chdir) raw_advance=2 ;;
-        -C?* | --chdir=*) ;;
-        --unset=*) raw_unset_var=${raw_word#--unset=} ;;
-        -S | -S?* | --split-string | --split-string=*)
-          echo "error: $setting pins $label workers, but env string splitting cannot be checked for account overrides" >&2
-          return 1
-          ;;
-        -*)
-          echo "error: $setting pins $label workers, but env option '$raw_word' cannot be checked for account overrides" >&2
-          return 1
-          ;;
-        *) break ;;
-        esac
-        if [ -n "$raw_unset_var" ]; then
-          case "$raw_unset_var" in
-          "$root_var")
-            [ -z "$root" ] || {
-              echo "error: $setting pins $label workers, but the raw launch command unsets $root_var, which would override the selected account; remove $root_var from the raw command, or change or remove $setting" >&2
-              return 1
-            }
-            ;;
-          HOME)
-            [ -n "$root" ] || {
-              echo "error: $setting selects the ordinary $label account, but the raw launch command unsets HOME, which would override the selected account; remove HOME from the raw command, or change or remove $setting" >&2
-              return 1
-            }
-            ;;
-          esac
-        fi
-        raw_index=$((raw_index + raw_advance))
-        continue
-      else
-        case "$raw_word" in
-        env | */env) raw_env=1 ;;
-        command | exec) ;;
-        *) break ;;
-        esac
-      fi
-      raw_index=$((raw_index + 1))
-    done
+      IFS=$' \t\n' read -r raw_executable _ <<< "$raw"
+      case "$raw_executable" in
+      "$harness") ;;
+      *)
+        echo "error: $setting selects a $label account, so a raw launch must invoke $harness directly without shell wrappers or control syntax" >&2
+        return 1
+        ;;
+      esac
+    fi
     ;;
   *)
     if [ -n "$raw" ]; then

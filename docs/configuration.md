@@ -1822,9 +1822,7 @@ An unqualified model, an undeclared provider, or a raw Pi launch command, which 
 When a file is present, supported command-line launches of that runner from this home use it: ships, scouts, local secondmate agents, raw Claude launch commands, and relaunches.
 A local secondmate can override this default with its own [per-secondmate account pin](#per-secondmate-account-pins).
 T3 Code selects the account through its provider instance instead, so `backend=t3code` refuses a worker account pin before mutation; [`t3code-backend.md`](t3code-backend.md#active-limits) owns that backend limit.
-A raw Claude launch command refuses if its leading assignments set `CLAUDE_CONFIG_DIR` or a credential that a pinned launch unsets, such as `ANTHROPIC_API_KEY`.
-The assignment would override the pin.
-The refusal names the variable; remove that assignment from the raw command, or change or remove `config/claude-account`.
+With a selected Claude or Codex account, a raw command must invoke that runner directly; wrappers such as `env` and shell control syntax such as `;`, `|`, `&`, redirection, and command substitution are refused. These forms can change the selected root or credentials, or launch a second command after the sign-in check. Direct raw invocations with ordinary arguments remain supported.
 
 Before any worker endpoint, local copy, or task record exists, and before a relaunch stops the running worker, Firstmate asks the runner itself whether the pinned account is signed in: `claude auth status` for Claude, and `pi auth check --provider <provider> --json --no-refresh` for Pi, falling back to `pi --list-models <provider>` for a provider an extension registers.
 The check runs with only `HOME`, `PATH`, `TMPDIR`, `USER`, `LOGNAME`, and the pinned root in its environment, so a credential variable in firstmate's own environment cannot answer for an empty root.
@@ -1862,7 +1860,7 @@ While the list is present, every Claude ship or scout spawn must name one declar
 Firstmate chooses that entry at dispatch intake under the [`quota-array-dispatch`](../.agents/skills/quota-array-dispatch/SKILL.md) procedure, and [`bin/fm-claude-account-quota.sh`](../bin/fm-claude-account-quota.sh) measures each entry for it by running `quota-axi --provider claude --profile-only` under that entry's own config directory (`~/.claude` for `ordinary`).
 Firstmate never picks an entry by default, by file order, or from the ambient account, and never discovers, adds, or copies a login.
 
-The named entry passes the same refusals as a pin before anything launches: its directory must exist, a raw Claude command must not override it, and `claude auth status` must say it is signed in, with the stripped environment and credential unsetting described above.
+The named entry passes the same refusals as a pin before anything launches: its directory must exist, any raw Claude command must invoke Claude directly without wrappers or shell control syntax, and `claude auth status` must say it is signed in, with the stripped environment and credential unsetting described above.
 An undeclared, missing, or signed-out entry refuses rather than falling back to another entry or the ambient account.
 The spawn line and the task record carry the entry as `account=`.
 

@@ -587,15 +587,20 @@ export default function (pi: ExtensionAPI) {
   // omp consumed main follow-ups: an idle main at before_agent_start, a
   // streaming main at the user message_start that joins the running run. omp
   // can merge several queued follow-ups into one prompt or one text part
-  // (joined by a blank line), so every pending wake whose full content the
-  // text carries is consumed, once per occurrence. Longest content first keeps
-  // a wake from claiming text that belongs to a longer one; each matched
-  // occurrence is cut out so identical wakes need as many occurrences.
+  // (joined by a blank line); only complete items on those boundaries count.
   function consumeWake(owner: SessionGeneration, text: string): void {
     let remaining = text;
     const byLength = [...owner.unconsumedWakes].sort((a, b) => b[1].content.length - a[1].content.length);
     for (const [token, wake] of byLength) {
-      const at = remaining.indexOf(wake.content);
+      let at = remaining.indexOf(wake.content);
+      while (at >= 0) {
+        const before = remaining.slice(0, at);
+        const after = remaining.slice(at + wake.content.length);
+        const startsAtBoundary = at === 0 || /(?:\r?\n){2}$/.test(before);
+        const endsAtBoundary = after.length === 0 || /^(?:\r?\n){2}/.test(after);
+        if (startsAtBoundary && endsAtBoundary) break;
+        at = remaining.indexOf(wake.content, at + 1);
+      }
       if (at < 0) continue;
       remaining = `${remaining.slice(0, at)}\n\n${remaining.slice(at + wake.content.length)}`;
       owner.unconsumedWakes.delete(token);

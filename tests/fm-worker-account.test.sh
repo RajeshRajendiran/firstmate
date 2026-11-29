@@ -361,9 +361,8 @@ test_raw_claude_account_override_refuses_under_a_pin() {
   for var in "CLAUDE_CONFIG_DIR=$CASE/other" ANTHROPIC_API_KEY=override-key; do
     out=$(spawn_ship "$id-${var%%=*}" --harness "FOO=1 $var claude --print raw"); rc=$?
     expect_code 1 "$rc" "a raw Claude command setting ${var%%=*} must refuse under a pin"
-    assert_refused_before_launch "$id-${var%%=*}" "$out" "the raw launch command sets ${var%%=*}"
-    assert_contains "$out" "remove ${var%%=*} from the raw command, or change or remove config/claude-account" \
-      "the refusal should say how to proceed"
+    assert_refused_before_launch "$id-${var%%=*}" "$out" \
+      "a raw launch must invoke claude directly without shell wrappers or control syntax"
   done
   assert_absent "$CASE/claude-worker" "a refused raw override must never start Claude"
   pass "a pinned home refuses a raw Claude command that overrides the account"
@@ -602,7 +601,8 @@ test_account_list_refusals() {
   assert_refused_before_launch "$id-codex" "$out" "needs config/codex-accounts, which this home does not declare"
   out=$(spawn_ship "$id-raw" --account "$CASE/first" --harness "CLAUDE_CONFIG_DIR=$CASE/second claude --print raw"); rc=$?
   expect_code 1 "$rc" "a raw command overriding the chosen account must refuse"
-  assert_refused_before_launch "$id-raw" "$out" "the raw launch command sets CLAUDE_CONFIG_DIR"
+  assert_refused_before_launch "$id-raw" "$out" \
+    "a raw launch must invoke claude directly without shell wrappers or control syntax"
   printf '%s\n' "$CASE/first" > "$HOME_DIR/config/claude-account"
   out=$(spawn_ship "$id-both" --account "$CASE/first"); rc=$?
   expect_code 1 "$rc" "a list beside a single pin must refuse"
@@ -725,7 +725,8 @@ test_codex_account_list_refusals() {
   assert_refused_before_launch "$id-out" "$out" "config/codex-accounts pins Codex workers to $CASE/signed-out, which is not signed in"
   out=$(spawn_ship "$id-raw" --account "$CASE/first" --harness "CODEX_HOME=$CASE/ambient-codex codex"); rc=$?
   expect_code 1 "$rc" "a raw command overriding the chosen Codex home must refuse"
-  assert_refused_before_launch "$id-raw" "$out" "the raw launch command sets CODEX_HOME"
+  assert_refused_before_launch "$id-raw" "$out" \
+    "a raw launch must invoke codex directly without shell wrappers or control syntax"
   out=$(spawn_ship "$id-claude" --harness claude --account "$CASE/first"); rc=$?
   expect_code 1 "$rc" "a Codex list must not answer a Claude --account"
   assert_refused_before_launch "$id-claude" "$out" "needs config/claude-accounts, which this home does not declare"
@@ -738,11 +739,11 @@ test_codex_account_list_refusals() {
   pass "a Codex list refuses a missing, undeclared, newline, signed-out, raw-override, or malformed choice"
 }
 
-test_account_lists_refuse_env_wrapper_overrides() {
-  local out rc harness var assignment id n root_var
+test_account_lists_refuse_wrapped_or_chained_raw_commands() {
+  local out rc harness var assignment id n raw
   local -a variables
   for harness in claude codex; do
-    new_case "${harness}-env-wrapper" "$harness"
+    new_case "${harness}-raw-boundary" "$harness"
     if [ "$harness" = claude ]; then
       signed_in_claude_root "$CASE/work"
       declare_accounts "$CASE/work"
@@ -758,33 +759,37 @@ test_account_lists_refuse_env_wrapper_overrides() {
       id="acct-${harness}-env-wrapper-$n"
       assignment="$var=override"
       case "$var" in CLAUDE_CONFIG_DIR | CODEX_HOME) assignment="$var=$CASE/other" ;; esac
-      out=$(spawn_ship "$id" --account "$CASE/work" --harness "env $assignment $harness"); rc=$?
-      expect_code 1 "$rc" "env must not override a selected $harness account through $var: $out"
-      assert_refused_before_launch "$id" "$out" "the raw launch command sets $var"
-    done
-    root_var=CLAUDE_CONFIG_DIR
-    [ "$harness" != codex ] || root_var=CODEX_HOME
-    id="acct-${harness}-env-wrapper-unset-root"
-    out=$(spawn_ship "$id" --account "$CASE/work" --harness "env -u $root_var $harness"); rc=$?
-    expect_code 1 "$rc" "env must not unset the selected $harness root: $out"
-    assert_refused_before_launch "$id" "$out" "the raw launch command unsets $root_var"
-    id="acct-${harness}-env-wrapper-clear"
-    out=$(spawn_ship "$id" --account "$CASE/work" --harness "env -i $harness"); rc=$?
-    expect_code 1 "$rc" "env -i must not clear a selected $harness account: $out"
-    assert_refused_before_launch "$id" "$out" "env option '-i' clears the selected account environment"
+      raw="env $assignment $harness"
+      out=$(spawn_ship "$id" --account "$CASE/work" --harness "$raw"); rc=$?
+      expect_code 1 "$rc" "an env wrapper must not select another $harness account through $var: $out"
+      assert_refused_before_launch "$id" "$out" "a raw launch must invoke $harness directly without shell wrappers or control syntax"
 
-    new_case "${harness}-ordinary-env-wrapper" "$harness"
+      id="acct-${harness}-shell-sequence-$n"
+      raw="$harness ; $assignment $harness"
+      out=$(spawn_ship "$id" --account "$CASE/work" --harness "$raw"); rc=$?
+      expect_code 1 "$rc" "a second $harness command must not select another account through $var: $out"
+      assert_refused_before_launch "$id" "$out" "a raw launch must invoke $harness directly without shell wrappers or control syntax"
+    done
+    for raw in "command $harness" "env -i $harness" "$harness | $harness" "$harness \$(printf bypass)"; do
+      id="acct-${harness}-raw-control-$n"
+      n=$((n + 1))
+      out=$(spawn_ship "$id" --account "$CASE/work" --harness "$raw"); rc=$?
+      expect_code 1 "$rc" "a wrapped or controlled raw $harness command must refuse: $raw"
+      assert_refused_before_launch "$id" "$out" "a raw launch must invoke $harness directly without shell wrappers or control syntax"
+    done
+    id="acct-${harness}-raw-direct"
+    out=$(spawn_ship "$id" --account "$CASE/work" --harness "$harness --help"); rc=$?
+    expect_code 0 "$rc" "a direct raw $harness invocation must remain supported: $out"
+    assert_contains "$out" "account=$CASE/work" "the direct raw launch should keep its selected account"
+
+    new_case "${harness}-ordinary-raw-boundary" "$harness"
     if [ "$harness" = claude ]; then declare_accounts ordinary; else declare_codex_accounts ordinary; fi
     id="acct-${harness}-ordinary-home"
     out=$(spawn_ship "$id" --account ordinary --harness "HOME=$CASE/other $harness"); rc=$?
     expect_code 1 "$rc" "a raw HOME override must not change the ordinary $harness account: $out"
-    assert_refused_before_launch "$id" "$out" "the raw launch command sets HOME"
-    id="acct-${harness}-ordinary-unset-home"
-    out=$(spawn_ship "$id" --account ordinary --harness "env -u HOME $harness"); rc=$?
-    expect_code 1 "$rc" "env must not unset HOME for an ordinary $harness account: $out"
-    assert_refused_before_launch "$id" "$out" "the raw launch command unsets HOME"
+    assert_refused_before_launch "$id" "$out" "a raw launch must invoke $harness directly without shell wrappers or control syntax"
   done
-  pass "declared Claude and Codex accounts refuse wrapper root and credential overrides"
+  pass "declared Claude and Codex accounts reject wrappers and shell sequences but keep direct launches"
 }
 
 test_codex_account_list_leaves_secondmates_alone() {
@@ -831,6 +836,6 @@ test_no_codex_account_list_keeps_today
 test_codex_account_list_launches_the_named_entry
 test_codex_account_list_refusals
 test_codex_account_list_leaves_secondmates_alone
-test_account_lists_refuse_env_wrapper_overrides
+test_account_lists_refuse_wrapped_or_chained_raw_commands
 
 echo "# all fm-worker-account tests passed"

@@ -171,6 +171,36 @@ test_local_secondmate_pool_root_is_outside_the_home() {
   pass "a local secondmate pool root and slot sit outside the home's CLAUDE.md and AGENTS.md"
 }
 
+test_completed_treehouse_suffix_symlinks_stay_outside_the_home() {
+  local case_dir mate home_real pool home_id root status
+  case_dir="$TMP_ROOT/completed-suffix-symlinks"
+  make_main_home "$case_dir"
+  make_mate_home "$case_dir" local
+  mate="$case_dir/mate-home"
+  home_real=$(CDPATH='' cd -- "$mate" && pwd -P)
+  home_id=$(printf '%s' "$home_real" | git hash-object --stdin)
+  pool="$case_dir/treehouse-root"
+  mkdir -p "$pool"
+
+  ln -s "$mate" "$pool/fm-secondmate"
+  root=
+  status=0
+  root=$(TREEHOUSE_ROOT="$pool" spawn_root_for "$mate") || status=$?
+  [ "$status" -ne 0 ] || fail "a completed root whose fm-secondmate suffix resolves into the home was accepted: $root"
+  [ -z "$root" ] || fail "a refused fm-secondmate symlink root still printed: $root"
+
+  rm "$pool/fm-secondmate"
+  mkdir "$pool/fm-secondmate"
+  mkdir -p "$mate/inside"
+  ln -s "$mate/inside" "$pool/fm-secondmate/$home_id"
+  root=
+  status=0
+  root=$(TREEHOUSE_ROOT="$pool" spawn_root_for "$mate") || status=$?
+  [ "$status" -ne 0 ] || fail "a completed root whose home-id suffix resolves into the home was accepted: $root"
+  [ -z "$root" ] || fail "a refused home-id symlink root still printed: $root"
+  pass "Treehouse resolves and checks the completed pool suffix before returning it"
+}
+
 test_local_secondmate_spawns_from_its_own_clone_pool() {
   local case_dir id out status wt mate root
   case_dir="$TMP_ROOT/local-mate"
@@ -307,6 +337,7 @@ test_local_secondmate_pool_root_is_outside_the_home
 test_relative_treehouse_root_is_ignored
 test_treehouse_root_under_the_home_is_refused
 test_uncreated_symlink_treehouse_roots_are_refused
+test_completed_treehouse_suffix_symlinks_stay_outside_the_home
 test_local_secondmate_spawns_from_its_own_clone_pool
 test_root_home_keeps_the_default_pool
 test_remote_seeded_home_keeps_the_default_pool

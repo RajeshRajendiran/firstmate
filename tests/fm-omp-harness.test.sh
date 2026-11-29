@@ -1058,7 +1058,7 @@ EOF
 # text that does not carry a wake's full content must leave it untouched.
 test_watch_extension_consumes_wakes_merged_into_one_message() {
   local scenario repo home out status
-  for scenario in merged-prompt merged-part single partial identical-once identical-both duplicate-events no-match; do
+  for scenario in merged-prompt merged-part single partial identical-once identical-both duplicate-events quoted-substring no-match; do
     repo="$TMP_ROOT/watch-merged-$scenario/repo"; home="$TMP_ROOT/watch-merged-$scenario/home"
     install_omp_extension_fixture "$repo"
     mkdir -p "$home/state"
@@ -1088,6 +1088,7 @@ const scenarios = {
   "identical-once": { seed: ["a", "a"], events: [["before_agent_start", (r) => r[0].m]], left: ["a"] },
   "identical-both": { seed: ["a", "a"], events: [["before_agent_start", all]], left: [] },
   "duplicate-events": { seed: ["a", "b"], events: [["before_agent_start", all], ["message_start", all]], left: [] },
+  "quoted-substring": { seed: ["a"], events: [["message_start", (r) => `An unrelated message quotes ${r[0].m} inline.`]], left: ["a"] },
   "no-match": {
     seed: ["a", "b"],
     events: [
