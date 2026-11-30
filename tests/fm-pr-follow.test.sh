@@ -59,6 +59,21 @@ FM_HOME="$home" bash "$ROOT/bin/fm-branch-outcome.sh" mark-read --through 1
 [ -n "$(bash "$ROOT/bin/fm-branch-outcome.sh" notices)" ] || fail 'model cursor consumed an unseen direct notice'
 bash "$ROOT/bin/fm-branch-outcome.sh" mark-notices --through 1
 [ -z "$(bash "$ROOT/bin/fm-branch-outcome.sh" notices)" ] || fail 'displayed notice remains pending'
+notice_home="$TMP_ROOT/notice-cursor-home"
+mkdir -p "$notice_home/state" "$notice_home/config"
+: > "$notice_home/config/pr-follow"
+notice_outcome() {
+  FM_HOME="$notice_home" FM_STATE_OVERRIDE="$notice_home/state" \
+    FM_CONFIG_OVERRIDE="$notice_home/config" bash "$ROOT/bin/fm-branch-outcome.sh" "$@"
+}
+notice_outcome append --task fleet --verdict notice --wake notice-key --summary 'MERGED: followed PR'
+notice_outcome append --task fleet --verdict routine --summary 'routine follow-up'
+notice_outcome mark-read --through 2
+pending_notices=$(notice_outcome notices)
+[ "$(printf '%s\n' "$pending_notices" | jq -r '.seq')" = 1 ] \
+  || fail 'routine model-cursor advance consumed an unread notice'
+notice_outcome mark-notices --through 1
+[ -z "$(notice_outcome notices)" ] || fail 'notice acknowledgement did not advance its own cursor'
 seq=$(bash "$ROOT/bin/fm-branch-outcome.sh" append --task fleet --verdict notice \
   --wake "$(jq -r .wake "$home/state/branch-outcomes.jsonl")" --summary "MERGED: $url")
 [ "$seq" = 1 ] || fail 'retry after interrupted baseline save duplicated the notice'

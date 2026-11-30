@@ -93,15 +93,14 @@
 #     Actionable captain holds appear in decisions_open; every captain hold remains
 #     in the bounded queued inventory with its structured classification metadata.
 #     Generated captain-hold rows in decisions_open and queued carry the full
-#     question for presentation; their overview summary, reason, title, and
-#     hold_reason fields stay bounded.
+#     question for presentation; their overview summary and reason fields stay
+#     bounded.
 #     Before that queued bound is applied, non-captain-actionable rows are selected
 #     ahead of captain-actionable rows so separately projected live decisions cannot
 #     crowd Charted-Next-eligible work out of the summary. Each group is ordered by
 #     filed date newest first, with undated rows stable at the end.
-#     A queued title is capped at 120 characters and blocked_reason or hold_reason
-#     at 160 after whitespace collapse, so these inventory fields stay bounded
-#     across the handoff.
+#     Queued titles and blocked/hold reasons remain complete across the
+#     home-summary handoff; the other inventory fields stay bounded.
 #     Structured-home input must declare the current home-summary and hold-classifier
 #     schemas; a live ledger or cached copy missing either declaration or declaring
 #     an unsupported version is unavailable even when it contains no captain holds.
@@ -1138,13 +1137,13 @@ secondmate_home_summary_json() {  # <backlog-json-file> <tasks-json-file>
         active_children:$active_all[:$child_n],
         decisions_open:$decisions_all[:$decisions_n],
         holds:$holds_all[:$queued_n],
-        queued:([$queued_all[] | {id:(.id | trunc(120)),title:(.title | trunc(120)),
+        queued:([$queued_all[] | {id:(.id | trunc(120)),title:.title,
           question:(if .hold_kind == "captain" then (.title + ": " + .hold_reason) else null end),
           blocked_by:((.blocked_by // null) | if . == null then null else trunc(120) end),
           blocked_by_ids:((.blocked_by_ids // []) | map(trunc(120))),
           unresolved_blocker_ids:((.unresolved_blocker_ids // []) | map(trunc(120))),
-          blocked_reason:((.blocked_reason // null) | if . == null then null else trunc(160) end),
-          hold_reason:((.hold_reason // null) | if . == null then null else trunc(160) end),
+          blocked_reason:(.blocked_reason // null),
+          hold_reason:(.hold_reason // null),
           hold_kind:((.hold_kind // null) | if . == null then null else trunc(40) end),
           hold_until:((.hold_until // null) | if . == null then null else trunc(40) end),
           hold_bucket:(.hold_bucket // null),

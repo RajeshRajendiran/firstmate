@@ -2611,8 +2611,8 @@ test_gate_text_expands_main_text_and_bounds_secondmate_transport() {
 
 ## Done
 EOF
-  # A secondmate's queued inventory fields cross its home-summary handoff
-  # under their length caps before the projection sees them.
+  # The captain-approved fork cap no longer applies to the board path; preserve
+  # full secondmate gate text across the home-summary handoff.
   mate="$TMP_ROOT/gate-text-home"
   make_valid_secondmate_home text-mate "$mate"
   append_secondmate_registry "$home" text-mate "$mate"
@@ -2651,12 +2651,12 @@ EOF
   printf '%s' "$full_json" | jq -e --arg title "$mate_title" --arg reason "$mate_reason" '
     ($title | length) > 500 and ($reason | length) > 500
       and (.gates | any(.id == "mate-long-hold" and .owner == "text-mate"
-        and .title_full == ($title[:120] + "…")
-        and .reason_full == ("until 2026-08-01: " + ($reason[:160] + "…"))))
-  ' >/dev/null || fail "secondmate gate text was not bounded at the home boundary: $full_json"
+        and .title_full == $title
+        and .reason_full == ("until 2026-08-01: " + $reason)))
+  ' >/dev/null || fail "secondmate gate text was truncated at the home boundary: $full_json"
   toon=$(run "$home" "$fakebin" --fields gate-text)
   assert_contains "$toon" "$long_title" "TOON did not carry the full main-home gate title"
-  pass "--fields gate-text expands main-home text while secondmate inventory fields stay bounded"
+  pass "--fields gate-text preserves full main and secondmate gate text"
 }
 
 test_mixed_secondmate_roles_partial_state_and_captain_readiness() {
@@ -3466,12 +3466,12 @@ EOF
   ' >/dev/null || fail "question transport changed placement or report-only text: $json"
   summary=$(PATH="$fakebin:$PATH" FM_HOME="$mate" FM_SNAPSHOT_NOW=2026-07-11T18:00:00Z \
     "$ROOT/bin/fm-fleet-snapshot.sh" --secondmate-home-summary)
-  printf '%s' "$summary" | jq -e --arg question "$title: $reason" '
+  printf '%s' "$summary" | jq -e --arg question "$title: $reason" --arg title "$title" --arg reason "$reason" '
     (.decisions_open | any(.id == "full-call" and .question == $question
       and (.summary | length) <= 161 and (.reason | length) <= 161))
     and (.queued | any(.id == "dated-call" and .question == $question
-      and (.title | length) <= 121 and (.hold_reason | length) <= 161))
-  ' >/dev/null || fail "secondmate transport discarded the full question or expanded compact fields: $summary"
+      and .title == $title and .hold_reason == $reason))
+  ' >/dev/null || fail "secondmate transport did not preserve its full gate title and reason: $summary"
   expanded=$(run "$home" "$fakebin" --json --all-decisions)
   printf '%s' "$expanded" | jq -e --arg question "$title: $reason" '
     [.decisions_open[] | select(.id == "dated-call" or .id == "questions/dated-call")]
