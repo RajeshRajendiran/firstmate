@@ -54,9 +54,9 @@
 // before_agent_start, so waiting on that event stalls every later close.
 // Consumption is tracked only so a replacement can replay a follow-up omp had
 // not consumed. An idle main consumes at before_agent_start; a streaming main
-// consumes at the user message_start carrying the exact wake text; either
-// event finishes the pending record, and a still-unconsumed record rides the
-// replacement handoff.
+// consumes at the user message_start carrying the exact wake text, and several
+// wakes omp merged into one message each count; either event finishes the
+// pending record, and a still-unconsumed record rides the replacement handoff.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
@@ -584,11 +584,25 @@ export default function (pi: ExtensionAPI) {
     return generationIsLive(owner);
   }
 
-  // omp consumed a main follow-up: an idle main at before_agent_start, a
-  // streaming main at the user message_start that joins the running run.
+  // omp consumed main follow-ups: an idle main at before_agent_start, a
+  // streaming main at the user message_start that joins the running run. omp
+  // can merge several queued follow-ups into one prompt or one text part
+  // (joined by a blank line); only complete items on those boundaries count.
   function consumeWake(owner: SessionGeneration, text: string): void {
-    for (const [token, wake] of owner.unconsumedWakes) {
-      if (wake.content !== text) continue;
+    let remaining = text;
+    const byLength = [...owner.unconsumedWakes].sort((a, b) => b[1].content.length - a[1].content.length);
+    for (const [token, wake] of byLength) {
+      let at = remaining.indexOf(wake.content);
+      while (at >= 0) {
+        const before = remaining.slice(0, at);
+        const after = remaining.slice(at + wake.content.length);
+        const startsAtBoundary = at === 0 || /(?:\r?\n){2}$/.test(before);
+        const endsAtBoundary = after.length === 0 || /^(?:\r?\n){2}/.test(after);
+        if (startsAtBoundary && endsAtBoundary) break;
+        at = remaining.indexOf(wake.content, at + 1);
+      }
+      if (at < 0) continue;
+      remaining = `${remaining.slice(0, at)}\n\n${remaining.slice(at + wake.content.length)}`;
       owner.unconsumedWakes.delete(token);
       wake.pending.delivered = true;
       try {
@@ -597,7 +611,6 @@ export default function (pi: ExtensionAPI) {
         surfaceCleanupFailure(owner, error);
         schedulePendingCleanup(owner);
       }
-      return;
     }
   }
 

@@ -723,7 +723,113 @@ RUBY
   pass "CI matrices cover every executable serial lane and canonical lint root exactly once"
 }
 
+test_ci_keeps_the_timecap_safeguards() {
+  ruby -ryaml - "$CI_WORKFLOW" <<'RUBY' || fail "CI timecap safeguards"
+require "open3"
+require "tmpdir"
+require "fileutils"
+doc = YAML.load_file(ARGV[0])
+jobs = doc.fetch("jobs")
+lint = jobs.fetch("lint")
+raise "lint timeout-minutes must stay 30" unless lint.fetch("timeout-minutes") == 30
+raise "lint matrix must be four partitions" unless lint.fetch("strategy").fetch("matrix").fetch("partition") == [1, 2, 3, 4]
+steps = lint.fetch("steps")
+raise "lint must cache pinned tools" unless steps.any? { |s| s["uses"].to_s.start_with?("actions/cache@") }
+cache = steps.find { |s| s["uses"].to_s.start_with?("actions/cache@") } or raise "lint cache step missing"
+key = cache.dig("with", "key").to_s
+installer_hash = "hashFiles('bin/fm-install-shellcheck.sh', 'bin/fm-install-actionlint.sh')"
+raise "lint tool cache key must hash the installer scripts" unless key.include?(installer_hash)
+raise "lint tool cache key must include runner.os and runner.arch" unless key.include?("runner.os") && key.include?("runner.arch")
+raise "lint tool cache key must not hardcode checksums" if key.match?(/[0-9a-f]{64}/)
+raise "lint checkout must fetch full history for --changed" unless steps.any? { |s|
+  s["uses"].to_s.include?("actions/checkout@") && s.dig("with", "fetch-depth") == 0
+}
+lint_run = steps.find { |s| s["name"] == "Lint canonical partition" } or raise "lint step missing"
+
+run_workflow_step = lambda do |step, overrides = {}|
+  Dir.mktmpdir("fm-ci-workflow-step") do |dir|
+    FileUtils.mkdir_p(File.join(dir, "bin"))
+    log = File.join(dir, "invocation")
+    stub = <<~'SH'
+      #!/usr/bin/env bash
+      printf '%s\0' "${0##*/}" "$@" > "$FM_TEST_INVOCATION"
+    SH
+    %w[fm-lint.sh fm-test-run.sh fm-ci-budget-warn.sh].each do |name|
+      path = File.join(dir, "bin", name)
+      File.write(path, stub)
+      File.chmod(0755, path)
+    end
+    command = step.fetch("run")
+      .gsub("${{ matrix.partition }}", "2")
+      .gsub("${{ strategy.job-total }}", "4")
+    step_env = step.fetch("env", {}).transform_values(&:to_s)
+    env = step_env.merge(overrides).merge(
+      "RUNNER_TEMP" => File.join(dir, "runner-temp"),
+      "FM_TEST_INVOCATION" => log
+    )
+    output, status = Open3.capture2e(env, "bash", "-euo", "pipefail", "-c", command, chdir: dir)
+    raise "workflow run step failed: #{output}" unless status.success?
+    values = File.binread(log).split("\0")
+    [values.shift, values]
+  end
+end
+
+lint_name, lint_args = run_workflow_step.call(lint_run, "FM_LINT_CHANGED" => "1")
+raise "PR lint must invoke fm-lint.sh" unless lint_name == "fm-lint.sh"
+raise "PR lint must invoke the changed-file selection" unless lint_args.include?("--changed")
+raise "lint must pass FM_LINT_JOBS=1" unless lint_run.dig("env", "FM_LINT_JOBS") == "1"
+_, unchanged_lint_args = run_workflow_step.call(lint_run, "FM_LINT_CHANGED" => "0")
+raise "non-PR lint must not request changed-file selection" if unchanged_lint_args.include?("--changed")
+
+serial = jobs.fetch("tests-portable-serial")
+raise "serial timeout-minutes must stay 30" unless serial.fetch("timeout-minutes") == 30
+shards = serial.fetch("strategy").fetch("matrix").fetch("shard")
+raise "serial matrix must be 19 shards" unless shards == (1..19).to_a
+
+%w[tests-portable-parallel-1 tests-portable-parallel-2 tests-portable-serial].each do |name|
+  job = jobs.fetch(name)
+  raise "#{name} timeout-minutes must stay 30" unless job.fetch("timeout-minutes") == 30
+  job_steps = job.fetch("steps")
+  tool_cache = job_steps.find { |s|
+    s["uses"].to_s.start_with?("actions/cache@") && s.dig("with", "path").to_s.include?("fm-ci-tools")
+  } or raise "#{name} must cache pinned tools"
+  raise "#{name} tool cache key must hash the installer scripts" unless tool_cache.dig("with", "key").to_s.include?(installer_hash)
+end
+
+%w[tests-portable-parallel-1 tests-portable-parallel-2].each_with_index do |name, index|
+  job = jobs.fetch(name)
+  shard = index + 1
+  run = job.fetch("steps").find { |s| s["name"] == "Run portable parallel shard #{shard}" } or raise "#{name} run step missing"
+  invoked, args = run_workflow_step.call(run)
+  expected = ["--lane", "portable-parallel-#{shard}", "--jobs", "2"]
+  raise "#{name} must invoke fm-test-run.sh" unless invoked == "fm-test-run.sh"
+  raise "#{name} must invoke the two-job lane" unless args.each_cons(expected.length).any? { |slice| slice == expected }
+end
+
+agg = jobs.fetch("tests-timing-aggregate")
+raise "timing aggregate must depend on lint" unless Array(agg["needs"]).include?("lint")
+agg_run = agg.fetch("steps").find { |s| s["name"] == "Warn when a lane exceeds the healthy 20-minute budget" } or raise "budget warn step missing"
+raise "budget warn must stay a warning, not a failing gate" if agg_run["continue-on-error"]
+agg_invoked, agg_args = run_workflow_step.call(agg_run)
+raise "budget warning must invoke fm-ci-budget-warn.sh" unless agg_invoked == "fm-ci-budget-warn.sh"
+raise "budget warning must receive aggregate and lint telemetry paths" unless agg_args.length == 2 && agg_args[0].end_with?("fm-test-timing-aggregate.json") && agg_args[1].end_with?("fm-lint-aggregate")
+lint_up = lint.fetch("steps").find { |s| s["name"] == "Upload lint telemetry" } or raise "lint telemetry upload missing"
+raise "lint telemetry upload must not fail the lint job when a partition has no files" unless lint_up.dig("with", "if-no-files-found") == "warn"
+raise "lint telemetry download must stay a hard dependency of the aggregate" unless agg.fetch("steps").any? { |s| s["name"] == "Download lint telemetry" }
+
+jobs.each do |name, job|
+  next unless job.is_a?(Hash)
+  raise "#{name} must not set continue-on-error" if job["continue-on-error"]
+  Array(job["steps"]).each do |step|
+    raise "#{name} step must not set continue-on-error" if step.is_a?(Hash) && step["continue-on-error"]
+  end
+end
+RUBY
+  pass "CI keeps the 15-minute packing layout, 30-minute caps, lint cache, and warning-only budget check"
+}
+
 test_ci_matrices_match_executable_partitions
+test_ci_keeps_the_timecap_safeguards
 test_pr_pushes_supersede_within_one_pr
 test_separate_prs_do_not_cancel_each_other
 test_main_pushes_keep_only_the_newest_run

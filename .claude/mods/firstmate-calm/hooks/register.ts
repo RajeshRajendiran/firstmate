@@ -44,6 +44,7 @@ import type { EngineInterface, Register, RenderElement, RenderInput } from "clau
 import {
   CALM_WORKING_SHIP_TICK_MS,
   createCalmWorkingShipSprite,
+// @ts-ignore TS5097: Node loads this module by its .ts path; see docs/calm-mode-feasibility.md
 } from "../lib/fm-calm-working-ship-sprite.ts";
 import {
   CALM_SHIP_RASTER_KEY,
@@ -52,6 +53,7 @@ import {
   calmShipRasterColumns,
   packCalmShipRasterCells,
   type CalmShipRasterPalette,
+// @ts-ignore TS5097: Node loads this module by its .ts path; see docs/calm-mode-feasibility.md
 } from "../lib/fm-calm-ship-raster.ts";
 import {
   calmPreferencePath,
@@ -63,11 +65,13 @@ import {
   userTextIsOperational,
   userTextOperationalRecord,
   workingNoteKey,
+// @ts-ignore TS5097: Node loads this module by its .ts path; see docs/calm-mode-feasibility.md
 } from "../lib/fm-calm-presentation.ts";
 import {
   firstmateStateDirectory,
   hostHealthNote,
   newOutcomeNotes,
+  outcomeNoteLine,
   parseHostHealth,
   parseOutcomeMarker,
   parseOutcomeTail,
@@ -75,6 +79,7 @@ import {
   replayOutcomeNotes,
   sessionShownThrough,
   type HostHealth,
+// @ts-ignore TS5097: Node loads this module by its .ts path; see docs/calm-mode-feasibility.md
 } from "../lib/fm-branch-notes.ts";
 
 /** The slash command the mod serves, the same name as Pi's `/calm`. */
@@ -99,6 +104,7 @@ let palette: CalmShipRasterPalette = CALM_SHIP_RASTER_PALETTES.light;
 const sites = new Map<string, { columns: number; rows: number }>();
 /** How often the supervision notes check the store's tail copy and the host's latch. */
 const BRANCH_NOTES_POLL_MS = 3000;
+const BRANCH_NOTES_HISTORY_MAX_BYTES = 4 * 1024 * 1024;
 /**
  * A file changed this recently may be replaced again within its timestamp's resolution
  * at the same size, so its size and time do not yet prove a later read unchanged.
@@ -116,6 +122,7 @@ type NotesState = {
   tailStamp: string | undefined;
   healthStamp: string | undefined;
   lastSeen: number | undefined;
+  noticeScanned: number;
   cursor: number;
   processed: number;
   shown: number;
@@ -139,9 +146,10 @@ function isActivated($: EngineInterface): Promise<boolean> {
 
 // A missing file is checked first because every rejected read or stat is an error in
 // Claude Code's debug log, and the supervision notes look for absent files every tick.
-async function readText($: EngineInterface, path: string): Promise<string | undefined> {
+async function readText($: EngineInterface, path: string, maxBytes?: number): Promise<string | undefined> {
   try {
     if (!(await $.fs.exists(path))) return undefined;
+    if (maxBytes !== undefined && (await $.fs.stat(path)).size > maxBytes) return undefined;
     return await $.fs.read(path);
   } catch {
     return undefined;
@@ -286,8 +294,10 @@ async function startNotes($: EngineInterface): Promise<void> {
     health: parseHostHealth(health?.text),
     sessionId,
     remembered: undefined,
+    noticeScanned: 0,
   };
   await followTail($, current);
+  await publishFollowSurface($, current).catch(() => undefined);
   notes = current;
   if (notesTimer === undefined) {
     notesTimer = $.clock.every(BRANCH_NOTES_POLL_MS, () => {
@@ -305,18 +315,44 @@ async function startNotes($: EngineInterface): Promise<void> {
 async function followTail($: EngineInterface, current: NotesState): Promise<void> {
   const tail = await readIfChanged($, `${current.state}/.branch-outcomes-tail.jsonl`, current.tailStamp);
   if (tail === undefined) return;
-  current.tailStamp = tail.stamp;
   const rows = parseOutcomeTail(tail.text);
+  const quietNotices = rows.map((row) => row.verdict === "notice" ? { ...row, silent: true } : row);
   let lines: string[];
   if (current.lastSeen === undefined) {
-    lines = replayOutcomeNotes(rows, current.cursor, current.processed, current.shown);
+    lines = replayOutcomeNotes(quietNotices, current.cursor, current.processed, current.shown);
     current.lastSeen = rows[rows.length - 1]?.seq;
   } else {
-    const fresh = newOutcomeNotes(rows, current.lastSeen);
+    const fresh = newOutcomeNotes(quietNotices, current.lastSeen);
     lines = fresh.lines;
     current.lastSeen = fresh.lastSeen;
   }
   for (const line of lines) $.ui.log(line);
+  const ownsNotices = await ownsFollowSurface($, current);
+  if (ownsNotices) {
+    const path = `${current.state}/.branch-notices-cursor`;
+    const raw = (await readText($, path))?.trim() ?? "0";
+    if (!/^(0|[1-9][0-9]*)$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw new Error("Invalid notice cursor");
+    let cursor = Number(raw);
+    let noticeRows = rows;
+    if (rows.length === 0 || rows[0]!.seq > Math.max(cursor, current.noticeScanned) + 1) {
+      const store = await readText(
+        $,
+        `${current.state}/branch-outcomes.jsonl`,
+        BRANCH_NOTES_HISTORY_MAX_BYTES,
+      );
+      if (store !== undefined) noticeRows = parseOutcomeTail(store);
+    }
+    for (const row of noticeRows) {
+      if (row.verdict !== "notice" || row.seq <= cursor) continue;
+      const line = outcomeNoteLine(row);
+      if (line === undefined) continue;
+      await $.ui.log(line);
+      cursor = row.seq;
+      await $.fs.write(path, `${cursor}\n`);
+    }
+    current.noticeScanned = noticeRows.at(-1)?.seq ?? current.noticeScanned;
+  }
+  if (ownsNotices || !rows.some((row) => row.verdict === "notice")) current.tailStamp = tail.stamp;
   await rememberShown($, current);
 }
 
@@ -342,6 +378,22 @@ async function rememberShown($: EngineInterface, current: NotesState): Promise<v
   }
 }
 
+async function ownsFollowSurface($: EngineInterface, current: NotesState): Promise<boolean> {
+  if (!preferencePath || !(await $.fs.exists(`${preferencePath.slice(0, -4)}pr-follow`))) return false;
+  const session = (await readText($, `${current.state}/.lock-session`))?.trim();
+  return Boolean(session && session === current.sessionId);
+}
+
+async function publishFollowSurface($: EngineInterface, current: NotesState): Promise<void> {
+  if (!(await ownsFollowSurface($, current))) return;
+  const session = current.sessionId;
+  const owner = (await readText($, `${current.state}/.lock`))?.trim();
+  if (!owner) return;
+  await $.fs.write(`${current.state}/.pr-follow-surface`, JSON.stringify({
+    surface: "claude-calm", owner, session, epoch: Math.floor((await $.clock.now()) / 1000),
+  }));
+}
+
 /** One slow tick: a line per outcome appended since the last, and a latch change's note. */
 async function pollNotes($: EngineInterface): Promise<void> {
   const current = notes;
@@ -349,6 +401,7 @@ async function pollNotes($: EngineInterface): Promise<void> {
   notesPolling = true;
   try {
     await followTail($, current);
+    await publishFollowSurface($, current).catch(() => undefined);
     const health = await readIfChanged($, `${current.state}/.supervision-host-health`, current.healthStamp);
     if (health !== undefined) {
       current.healthStamp = health.stamp;
