@@ -77,6 +77,27 @@ describe("supervision notes", () => {
     expect(files.get(`${STATE}/.branch-notices-cursor`)).toBe("1\n");
   });
 
+  test("an oversized outcome store still delivers a pending notice in its bounded tail", async ($, on) => {
+    const { files, journal } = world(on);
+    files.set(`${HOME}/config/pr-follow`, "");
+    files.set(`${STATE}/.lock`, "123\n");
+    files.set(`${STATE}/.lock-session`, "session-1\n");
+    files.set(CURSOR, "5000\n");
+    const history: Row[] = Array.from({ length: 5000 }, (_, index) => ({
+      seq: index + 1,
+      task: `fm-${index}`,
+      verdict: "routine",
+      summary: "x".repeat(1000),
+    }));
+    const notice: Row = { seq: 5001, task: "fleet", verdict: "notice", summary: "MERGED: followed PR" };
+    files.set(TAIL, tail([...history.slice(-199), notice]));
+    files.set(`${STATE}/branch-outcomes.jsonl`, tail([...history, notice]));
+    await $.session.start(sessionStart);
+    expect(journal.logs).toEqual(["⚓ MERGED: followed PR"]);
+    expect(files.get(`${STATE}/.branch-notices-cursor`)).toBe("5001\n");
+    expect(journal.fsReads).not.toContain(`${STATE}/branch-outcomes.jsonl`);
+  });
+
   test("a resumed session does not replay an unprocessed outcome that a newer notice follows", async ($, on) => {
     const { files, journal } = world(on);
     files.set(`${HOME}/config/pr-follow`, "");

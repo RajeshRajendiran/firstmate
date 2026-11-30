@@ -104,6 +104,7 @@ let palette: CalmShipRasterPalette = CALM_SHIP_RASTER_PALETTES.light;
 const sites = new Map<string, { columns: number; rows: number }>();
 /** How often the supervision notes check the store's tail copy and the host's latch. */
 const BRANCH_NOTES_POLL_MS = 3000;
+const BRANCH_NOTES_HISTORY_MAX_BYTES = 4 * 1024 * 1024;
 /**
  * A file changed this recently may be replaced again within its timestamp's resolution
  * at the same size, so its size and time do not yet prove a later read unchanged.
@@ -145,9 +146,10 @@ function isActivated($: EngineInterface): Promise<boolean> {
 
 // A missing file is checked first because every rejected read or stat is an error in
 // Claude Code's debug log, and the supervision notes look for absent files every tick.
-async function readText($: EngineInterface, path: string): Promise<string | undefined> {
+async function readText($: EngineInterface, path: string, maxBytes?: number): Promise<string | undefined> {
   try {
     if (!(await $.fs.exists(path))) return undefined;
+    if (maxBytes !== undefined && (await $.fs.stat(path)).size > maxBytes) return undefined;
     return await $.fs.read(path);
   } catch {
     return undefined;
@@ -333,9 +335,12 @@ async function followTail($: EngineInterface, current: NotesState): Promise<void
     let cursor = Number(raw);
     let noticeRows = rows;
     if (rows.length === 0 || rows[0]!.seq > Math.max(cursor, current.noticeScanned) + 1) {
-      const store = await readText($, `${current.state}/branch-outcomes.jsonl`);
-      if (store === undefined && rows.length > 0) throw new Error("Notice history unavailable");
-      noticeRows = parseOutcomeTail(store ?? "");
+      const store = await readText(
+        $,
+        `${current.state}/branch-outcomes.jsonl`,
+        BRANCH_NOTES_HISTORY_MAX_BYTES,
+      );
+      if (store !== undefined) noticeRows = parseOutcomeTail(store);
     }
     for (const row of noticeRows) {
       if (row.verdict !== "notice" || row.seq <= cursor) continue;

@@ -92,10 +92,14 @@ export function world(on: On, options: WorldOptions = {}): World {
   let theme: unknown = "theme" in options ? options.theme : "dark";
   let blitDenial: string | undefined;
   let writeFailure: string | undefined;
+  const maxReadBytes = 4 * 1024 * 1024;
 
   on("fs.read", async (_$, e) => {
     journal.fsReads.push(e.path);
-    return files.has(e.path) ? { value: files.get(e.path)! } : { deny: `ENOENT: ${e.path}` };
+    const text = files.get(e.path);
+    if (text === undefined) return { deny: `ENOENT: ${e.path}` };
+    if (text.length > maxReadBytes) return { deny: `file exceeds read limit: ${e.path}` };
+    return { value: text };
   });
   on("fs.exists", async (_$, e) => ({ value: files.has(e.path) }));
   // A file's time is its content's hash unless a test sets it, so every changed content restamps it.

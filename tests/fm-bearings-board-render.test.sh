@@ -354,12 +354,12 @@ test_a_long_charted_row_wraps_instead_of_clipping_in_a_browser() {
         process.stdout.write(m ? unescape(m[1]) : "");
       });')
     [ -n "$measured" ] || fail "the layout probe did not report at width $width"
-    printf '%s' "$measured" | jq -e '
+    printf '%s' "$measured" | jq -e --argjson vw "$width" '
       (.rows | length) == 2
         and all(.rows[]; (.title.clipped | not) and (.sub.clipped | not))
         and all(.rows[]; .title.height > (.title.lineHeight * 1.5))
         and all(.rows[]; .right <= $vw) and .pageWidth <= .viewport
-    ' --argjson vw "$width" >/dev/null \
+    ' >/dev/null \
       || fail "a long charted row clipped or failed to wrap at width $width: $measured"
   done
   pass "a long charted row wraps its full text at phone and desktop widths in a browser"

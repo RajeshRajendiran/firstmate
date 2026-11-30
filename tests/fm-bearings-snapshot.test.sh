@@ -2596,7 +2596,7 @@ EOF
   pass "Underway rows carry the durable task name and gates carry their filed date"
 }
 
-test_gate_text_expands_main_text_and_bounds_secondmate_transport() {
+test_gate_text_expands_main_text_and_preserves_secondmate_transport() {
   local home mate fakebin json full_json toon long_title blockers mate_title mate_reason
   home=$(make_home gate-text)
   : > "$home/data/secondmates.md"
@@ -2657,6 +2657,74 @@ EOF
   toon=$(run "$home" "$fakebin" --fields gate-text)
   assert_contains "$toon" "$long_title" "TOON did not carry the full main-home gate title"
   pass "--fields gate-text preserves full main and secondmate gate text"
+}
+
+write_large_gate_backlog() {
+  local home=$1 title=$2 reason=$3 i=1
+  mkdir -p "$home/data"
+  {
+    printf '## In flight\n\n## Queued\n'
+    while [ "$i" -le 20 ]; do
+      printf -- '- [ ] transfer-gate-%02d - %s (repo: sample) (kind: captain) (hold: %s) (hold-kind: captain) (hold-until: 2099-01-01)\n' \
+        "$i" "$title" "$reason"
+      i=$((i + 1))
+    done
+    printf '\n## Done\n'
+  } > "$home/data/backlog.md"
+}
+
+test_full_secondmate_gate_text_survives_large_local_and_remote_summaries() {
+  local title reason home mate fakebin summary_bytes json remote_parent remote_home \
+    remote_fakebin remote_ssh remote_json
+  title=$(printf '%07000d' 0 | tr '0' 'T')
+  reason=$(printf '%07000d' 0 | tr '0' 'R')
+
+  home=$(make_home large-local-gate-text)
+  mate="$TMP_ROOT/large-local-gate-mate"
+  make_valid_secondmate_home large-local-mate "$mate"
+  append_secondmate_registry "$home" large-local-mate "$mate"
+  write_large_gate_backlog "$mate" "$title" "$reason"
+  fakebin=$(make_fakebin "$home")
+  json=$(FM_BEARINGS_GATES=20 run "$home" "$fakebin" --json --fields gate-text)
+  summary_bytes=$(wc -c < "$mate/state/home-summary.json" | tr -d ' ')
+  [ "$summary_bytes" -gt 262144 ] && [ "$summary_bytes" -le 1048576 ] \
+    || fail "large local home summary did not fit the 1 MiB transport bound: $summary_bytes"
+  printf '%s' "$json" | jq -e --arg title "$title" --arg reason "$reason" '
+    (.gates | length) == 20
+      and all(.gates[]; .owner == "large-local-mate" and .title_full == $title
+        and .reason_full == ("until 2099-01-01: " + $reason))
+  ' >/dev/null || fail "large local secondmate gate text was unavailable or truncated: $json"
+
+  remote_parent=$(make_home large-remote-gate-text)
+  make_remote_ledger_fleet "$remote_parent" 1
+  remote_home="$TMP_ROOT/remote-ledger-home-1"
+  mkdir -p "$remote_home/data" "$remote_home/config" "$remote_home/projects"
+  write_large_gate_backlog "$remote_home" "$title" "$reason"
+  remote_fakebin=$(make_fakebin "$remote_home")
+  PATH="$remote_fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$remote_home" \
+    FM_SNAPSHOT_NOW=2026-07-11T18:00:00Z FM_SNAPSHOT_NOW_EPOCH=1783792800 \
+    "$ROOT/bin/fm-home-summary-refresh.sh" || fail "large remote home summary could not be published"
+  summary_bytes=$(wc -c < "$remote_home/state/home-summary.json" | tr -d ' ')
+  [ "$summary_bytes" -gt 262144 ] && [ "$summary_bytes" -le 1048576 ] \
+    || fail "large remote home summary did not fit the 1 MiB transfer bound: $summary_bytes"
+  remote_ssh=$(make_remote_ledger_ssh "$remote_parent/remote-ssh")
+  remote_fakebin=$(make_fakebin "$remote_parent")
+  mkdir -p "$remote_parent/ledger-active"
+  : > "$remote_parent/ledger-calls.log"
+  : > "$remote_parent/ledger-pids.log"
+  remote_json=$(PATH="$remote_fakebin:$PATH" FM_HOME="$remote_parent" FM_ROOT_OVERRIDE="$ROOT" \
+    FM_SSH_BIN="$remote_ssh/fake-ssh" FM_TEST_LEDGER_CALL_LOG="$remote_parent/ledger-calls.log" \
+    FM_TEST_LEDGER_PID_LOG="$remote_parent/ledger-pids.log" \
+    FM_TEST_LEDGER_ACTIVE_DIR="$remote_parent/ledger-active" \
+    FM_SNAPSHOT_CACHE_DIR="$remote_parent/state/summary-cache" FM_SNAPSHOT_BUDGET=15 \
+    FM_SNAPSHOT_NOW_EPOCH=1783792800 FM_BEARINGS_NOW=2026-09-01T22:00:00Z \
+    FM_BEARINGS_GATES=20 "$BEARINGS" --json --fields gate-text)
+  printf '%s' "$remote_json" | jq -e --arg title "$title" --arg reason "$reason" '
+    (.gates | length) == 20
+      and all(.gates[]; .owner == "ledger-1" and .title_full == $title
+        and .reason_full == ("until 2099-01-01: " + $reason))
+  ' >/dev/null || fail "large remote secondmate gate text was unavailable or truncated: $remote_json"
+  pass "full secondmate gate text survives bounded local and remote summary transport"
 }
 
 test_mixed_secondmate_roles_partial_state_and_captain_readiness() {
@@ -3560,7 +3628,8 @@ fm_test_run \
   test_nameless_legacy_summary_uses_its_durable_identifier \
   test_newest_filed_gates_are_selected_before_snapshot_bounds \
   test_underway_and_gate_rows_carry_the_durable_name_and_filed_date \
-  test_gate_text_expands_main_text_and_bounds_secondmate_transport \
+  test_gate_text_expands_main_text_and_preserves_secondmate_transport \
+  test_full_secondmate_gate_text_survives_large_local_and_remote_summaries \
   test_mixed_secondmate_roles_partial_state_and_captain_readiness \
   test_main_captain_readiness_matches_secondmate_projection \
   test_completed_scout_report_not_pending \
