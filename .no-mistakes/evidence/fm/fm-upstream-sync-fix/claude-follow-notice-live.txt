@@ -1,0 +1,95 @@
+scenario-1: cursor=2
+scenario-1-live-pane:
+ ▐▛███▛█   Claude Code v2.1.332
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   ~/.no-mistakes/worktrees/37339719b87e/01M8N8W13H6MH5PHMDCNZMMK4H
+
+▎ Debug mode enabled · logging to {run-worktree}/.l.WMbjra/claude-debug.log
+
+● fm: ⚓ MERGED: https://github.com/example/project/pull/31
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "fix typecheck errors"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 2 agents                                                                                                             ◐ medium · /effort
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+scenario-2-foreign-session: notice remained unacknowledged and absent
+scenario-2-owner-restored: cursor=4
+scenario-2-live-pane:
+ ▐▛███▛█   Claude Code v2.1.332
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   ~/.no-mistakes/worktrees/37339719b87e/01M8N8W13H6MH5PHMDCNZMMK4H
+
+▎ Debug mode enabled · logging to {run-worktree}/.l.WMbjra/claude-debug.log
+
+● fm: ⚓ MERGED: https://github.com/example/project/pull/31
+
+● fm: ⚓ CLOSED: https://github.com/example/project/pull/32
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "fix typecheck errors"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 2 agents                                                                                                             ◐ medium · /effort
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

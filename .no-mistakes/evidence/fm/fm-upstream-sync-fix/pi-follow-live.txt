@@ -1,0 +1,61 @@
+followed PR: https://github.com/example/project/pull/41
+TUI notice cursor: 1
+Persisted outcome rows: 1
+Visible Pi transcript entries: 1
+Model turns: 0; queued wakes: 0; branch session: absent
+live Pi pane:
+
+ ▀▀█  v1.7.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  fixture.ts, fm-branch-supervision.ts
+
+
+ Warning: No models available. Use /login to log into a provider via OAuth or API key. See:
+   ~/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/providers.md
+   ~/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/models.md
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ ⚓ MERGED: https://github.com/example/project/pull/41
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/.no-mistakes/worktrees/37339719b87e/01M8N8W13H6MH5PHMDCNZMMK4H (detached)
+0.0%/0 (auto)                                                                                                                                                                                                        unknown
