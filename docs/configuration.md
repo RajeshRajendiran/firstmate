@@ -892,7 +892,7 @@ Timestamps are not used.
 Reviewer names are quoted.
 Review text is not printed.
 With none of these files, the monitor's lines stay the conflict, required-check, and author-action lines above.
-The four files take effect on the next check and are home-local, the same way as `config/pr-health-monitor`.
+These files take effect on the next check and are home-local, the same way as `config/pr-health-monitor`.
 A conflict and an author action each wake once per latest commit, and a missing approval is recorded once per latest commit.
 A failing check wakes once per latest commit and check name, so a check that newly fails at an already reported commit wakes once more while an already reported check never repeats.
 A maintainer-gated suite is recorded once per latest commit and workflow name.
