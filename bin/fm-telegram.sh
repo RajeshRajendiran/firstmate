@@ -385,6 +385,7 @@ telegram_response_for_text() {
     kind=safe-ack
     reply='Received. Telegram is connected, and firstmate has your message. Firstmate will answer from the current records in the terminal.'
   elif [ "$is_question" -eq 0 ] && printf '%s' "$normalized" | grep -Eq '(^|[[:space:]])(merge|delete|remove|destroy|drop|reset|revoke|rotate|deploy|release|publish|force|kill|discard|purge|wipe|overwrite|shutdown|password|secret|token|credential|security|irreversible)([[:space:]]|$)'; then
+    # shellcheck disable=SC2100 # string label, not arithmetic; same cross-file false positive as kind=safe-ack above
     kind=terminal-confirmation
     reply='I received this request, but merges, destructive, irreversible, and security-sensitive actions require terminal confirmation. Please confirm in the terminal before proceeding. Firstmate has been notified there.'
   else

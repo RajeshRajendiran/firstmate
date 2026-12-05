@@ -16,7 +16,7 @@ FM_LOCK_STALE_AFTER="${FM_LOCK_STALE_AFTER:-2}"
 # confirm and 0.5s attach polls, and forking uname per call is a measurable cost on
 # the platform (Git Bash/MSYS) that already pays the highest fork price.
 _FM_UNAME=$(uname 2>/dev/null || echo unknown)
-mkdir -p "$STATE"
+[ -d "$STATE" ] || mkdir -p "$STATE"
 
 # Most wake-library consumers need only queue and lock primitives, including
 # deliberately minimal recovery fixtures and remote installations.
@@ -44,6 +44,20 @@ _fm_wake_require_session_lock() {
   . "$FM_WAKE_LIB_DIR/fm-session-lock-lib.sh"
 }
 
+# `rm -f <path>...` that skips the exec when no path exists, for per-poll
+# clean-ups of markers that are normally absent. Same status as rm -f: 0 when
+# nothing exists, otherwise rm's own. A dangling symlink still counts as present.
+fm_rm_present() {  # <path>...
+  local fm_rm_path
+  for fm_rm_path in "$@"; do
+    if [ -e "$fm_rm_path" ] || [ -L "$fm_rm_path" ]; then
+      rm -f "$@"
+      return
+    fi
+  done
+  return 0
+}
+
 # Pass a variable name to capture this frame's pid without forking it in $().
 # On Bash 3.2, exec a child shell so its PPID identifies this frame, unlike $$.
 fm_current_pid() {  # [output-variable]
@@ -59,9 +73,12 @@ fm_current_pid() {  # [output-variable]
 
 # Fork-free stand-in for `$(date +%s)` on the watcher, drain, and lock paths
 # that read the clock every cycle.
-# printf's %(...)T is a bash 4.2 builtin; stock macOS Bash 3.2 still forks date.
-if [ "${BASH_VERSINFO[0]}" -gt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 2 ]; }; then
-  fm_epoch_seconds_to() { printf -v "$1" '%(%s)T' -1; }
+# EPOCHREALTIME (Bash 5.0+) reads the realtime clock like date; printf's
+# %(%s)T -1 does not before Bash 5.3: it reads time(3), which lags file
+# mtimes just after a second boundary. Older Bash, stock macOS 3.2 included,
+# still forks date.
+if [ "${BASH_VERSINFO[0]}" -ge 5 ]; then
+  fm_epoch_seconds_to() { printf -v "$1" '%s' "${EPOCHREALTIME%[.,]*}"; }
 else
   fm_epoch_seconds_to() { printf -v "$1" '%s' "$(date +%s)"; }
 fi
@@ -237,22 +254,28 @@ fm_watcher_lock_matches_pid() {
 
 FM_WATCHER_HEALTHY_PID=
 FM_WATCHER_HEALTHY_IDENTITY=
+FM_WATCHER_HEALTHY_BEAT_EPOCH=
 fm_watcher_healthy() {
-  local state=$1 watch_path=$2 grace=${3:-${FM_GUARD_GRACE:-300}} home=${4:-$FM_HOME} lockdir beat pid identity age
+  local state=$1 watch_path=$2 grace=${3:-${FM_GUARD_GRACE:-300}} home=${4:-$FM_HOME} lockdir pid identity beat_epoch now
   FM_WATCHER_HEALTHY_PID=
   FM_WATCHER_HEALTHY_IDENTITY=
+  FM_WATCHER_HEALTHY_BEAT_EPOCH=
   lockdir="$state/.watch.lock"
-  beat="$state/.last-watcher-beat"
   pid=$(cat "$lockdir/pid" 2>/dev/null || true)
   fm_pid_alive "$pid" || return 1
   fm_watcher_lock_matches_pid "$state" "$watch_path" "$pid" "$home" || return 1
   identity=$FM_WATCHER_MATCHED_IDENTITY
-  age=$(fm_path_age "$beat")
-  [ "$age" -lt "$grace" ] || return 1
+  beat_epoch=$(fm_path_mtime "$state/.last-watcher-beat") || return 1
+  [ "$(cat "$lockdir/pid" 2>/dev/null)" = "$pid" ] || return 1
+  [ "$(cat "$lockdir/pid-identity" 2>/dev/null)" = "$identity" ] || return 1
+  fm_epoch_seconds_to now
+  [ "$((now - beat_epoch))" -lt "$grace" ] || return 1
   # shellcheck disable=SC2034 # Read by callers after fm_watcher_healthy returns.
   FM_WATCHER_HEALTHY_PID=$pid
   # shellcheck disable=SC2034 # Read by callers after fm_watcher_healthy returns.
   FM_WATCHER_HEALTHY_IDENTITY=$identity
+  # shellcheck disable=SC2034
+  FM_WATCHER_HEALTHY_BEAT_EPOCH=$beat_epoch
   return 0
 }
 
@@ -2270,7 +2293,7 @@ fm_treehouse_record_states() {  # <record-state>
 # resolved state dir (e.g. a symlinked $FM_HOME) is still that record, while a
 # differently named hardlink is another task's record, so the name must match too.
 fm_treehouse_recorded_dirs() {  # [record-meta]
-  local record_meta=${1:-} state_dir record_file field path dir
+  local record_meta=${1:-} state_dir record_file field path recorded_dir
   for state_dir in "${FM_TREEHOUSE_RECORD_STATES[@]}"; do
     for record_file in "$state_dir"/*.meta; do
       [ -f "$record_file" ] && [ ! -L "$record_file" ] || continue
@@ -2281,8 +2304,8 @@ fm_treehouse_recorded_dirs() {  # [record-meta]
       for field in worktree home; do
         path=$(fm_meta_get "$record_file" "$field")
         [ -n "$path" ] || continue
-        dir=$(CDPATH='' cd -- "$path" 2>/dev/null && pwd -P) || continue
-        printf '%s\t%s\t%s\n' "$(basename "$record_file" .meta)" "$field" "$dir"
+        recorded_dir=$(CDPATH='' cd -- "$path" 2>/dev/null && pwd -P) || continue
+        printf '%s\t%s\t%s\n' "$(basename "$record_file" .meta)" "$field" "$recorded_dir"
       done
     done
   done
@@ -2356,13 +2379,13 @@ fm_treehouse_slot_relaunch_check() {  # <record-meta> <task-id> <record-state> <
 # FM_TREEHOUSE_SLOT_OTHER_ID and FM_TREEHOUSE_SLOT_OTHER_FIELD, 1 when none does,
 # and 2, with FM_TREEHOUSE_SLOT_ERROR, when the records cannot be enumerated.
 fm_treehouse_slot_recorder() {  # <record-meta> <record-state> <worktree>
-  local record_meta=$1 record_state=$2 worktree=$3 slot other_id field dir
+  local record_meta=$1 record_state=$2 worktree=$3 slot other_id field recorded_dir
   FM_TREEHOUSE_SLOT_OTHER_ID=
   FM_TREEHOUSE_SLOT_OTHER_FIELD=
   slot=$(CDPATH='' cd -- "$worktree" 2>/dev/null && pwd -P) || return 1
   fm_treehouse_record_states "$record_state" || return 2
-  while IFS=$'\t' read -r other_id field dir; do
-    [ "$dir" = "$slot" ] || continue
+  while IFS=$'\t' read -r other_id field recorded_dir; do
+    [ "$recorded_dir" = "$slot" ] || continue
     FM_TREEHOUSE_SLOT_OTHER_ID=$other_id
     FM_TREEHOUSE_SLOT_OTHER_FIELD=$field
     return 0
@@ -2391,19 +2414,19 @@ fm_treehouse_slot_recorder() {  # <record-meta> <record-state> <worktree>
 # FM_TREEHOUSE_SLOT_ERROR, when the records cannot be enumerated.
 FM_TREEHOUSE_SLOT_HOLD_PIDS=()
 fm_treehouse_slot_hold() {  # <record-state>
-  local record_state=$1 owner=$$ dir pool pids
+  local record_state=$1 owner=$$ recorded_dir pool pids
   local -a slots=()
   fm_treehouse_slot_release
   fm_treehouse_record_states "$record_state" || return 1
-  while IFS=$'\t' read -r _ _ dir; do
-    pool=$(dirname "$(dirname "$dir")")
+  while IFS=$'\t' read -r _ _ recorded_dir; do
+    pool=$(dirname "$(dirname "$recorded_dir")")
     [ -f "$pool/treehouse-state.json" ] && [ ! -L "$pool/treehouse-state.json" ] || continue
-    slots+=("$dir")
+    slots+=("$recorded_dir")
   done < <(fm_treehouse_recorded_dirs)
   [ "${#slots[@]}" -gt 0 ] || return 0
   pids=$(
-    for dir in "${slots[@]}"; do
-      cd -- "$dir" 2>/dev/null || continue
+    for recorded_dir in "${slots[@]}"; do
+      cd -- "$recorded_dir" 2>/dev/null || continue
       fm_treehouse_slot_holder "$owner" </dev/null >/dev/null 2>&1 &
       printf '%s\n' "$!"
     done
@@ -3301,7 +3324,7 @@ fm_wake_queue_prune_task() {  # <state> <task-id> [target]
     NF >= 5 {
       if ($3 == "stale" && target != "" && $4 == target) next
       if ($3 == "signal" && ($4 == task || $4 == task ".status" || $4 == task ".turn-ended" || $4 == state "/" task ".status" || $4 == state "/" task ".turn-ended")) next
-      if ($3 == "check" && $4 == state "/" task ".check.sh") next
+      if ($3 == "check" && ($4 == state "/" task ".check.sh" || (index($4, "parked-gate-" task "-") == 1 && index($5, "task=" task " run=") > 0))) next
     }
     { print }
   ' "$queue" > "$tmp" || { rm -f "$tmp"; fm_lock_release "$lock"; return 1; }
@@ -3491,9 +3514,11 @@ fm_wake_signal_seen_size() {  # <state> <file>
 # This predicate never consults the owned-append ledger, which is what makes it
 # the safe gate for a captain-facing surface: a line must never be withheld from
 # presentation merely because this home is the writer that appended it.
-fm_wake_signal_reported_current() {  # <state> <file>
-  local sig marker
-  sig=$(fm_wake_signal_sig "$2") || return 1
+# A caller that has just computed <file>'s signature may pass it as <sig> so the
+# file is not signed twice in one check.
+fm_wake_signal_reported_current() {  # <state> <file> [<sig>]
+  local sig=${3-} marker
+  [ -n "$sig" ] || sig=$(fm_wake_signal_sig "$2") || return 1
   [ -n "$sig" ] || return 1
   marker=$(fm_wake_signal_seen_path "$1" "$2")
   case "$2" in
@@ -3513,10 +3538,10 @@ fm_wake_signal_reported_current() {  # <state> <file>
 # without owned growth is not a match, so uncertainty still reads as unreported.
 # This is the wake-scan predicate and answers only "should this wake the home?".
 # Presentation asks the different question and uses
-# fm_wake_signal_reported_current.
-fm_wake_signal_seen_current() {  # <state> <file>
+# fm_wake_signal_reported_current. An optional <sig> is passed through to it.
+fm_wake_signal_seen_current() {  # <state> <file> [<sig>]
   local classified size
-  fm_wake_signal_reported_current "$1" "$2" && return 0
+  fm_wake_signal_reported_current "$1" "$2" "${3-}" && return 0
   case "$2" in *.status) ;; *) return 1 ;; esac
   _fm_wake_require_classify || return 1
   classified=$(fm_wake_signal_seen_size "$1" "$2")
