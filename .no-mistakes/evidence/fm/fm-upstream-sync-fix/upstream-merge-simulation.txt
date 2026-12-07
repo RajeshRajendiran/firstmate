@@ -1,0 +1,77 @@
+upstream/main fetched: ac3e1a56
+--- merge into pre-fix fork base 090a0ab0:
+Auto-merging .agents/skills/harness-adapters/references/harness/agy.md
+Auto-merging .agents/skills/operational-home-layout/SKILL.md
+CONFLICT (content): Merge conflict in .agents/skills/operational-home-layout/SKILL.md
+Auto-merging .agents/skills/secondmate-provisioning/SKILL.md
+CONFLICT (content): Merge conflict in .agents/skills/secondmate-provisioning/SKILL.md
+Auto-merging AGENTS.md
+CONFLICT (content): Merge conflict in AGENTS.md
+Auto-merging README.md
+Auto-merging bin/fm-composer-lib.sh
+Auto-merging bin/fm-control.sh
+Auto-merging bin/fm-lint.sh
+CONFLICT (content): Merge conflict in bin/fm-lint.sh
+Auto-merging bin/fm-spawn.sh
+Auto-merging bin/fm-teardown.sh
+CONFLICT (content): Merge conflict in bin/fm-teardown.sh
+Auto-merging bin/fm-test-run.sh
+Auto-merging bin/fm-wake-lib.sh
+Auto-merging bin/fm-watch.sh
+Auto-merging docs/agent-control.md
+Auto-merging docs/architecture.md
+Auto-merging docs/configuration.md
+CONFLICT (content): Merge conflict in docs/configuration.md
+Auto-merging docs/documentation-audiences.json
+Auto-merging docs/fm-test-portable-shards.md
+CONFLICT (content): Merge conflict in docs/fm-test-portable-shards.md
+Auto-merging docs/herdr-backend.md
+Auto-merging docs/scripts.md
+Auto-merging docs/supervision-host.md
+Auto-merging docs/verification/agy.md
+Auto-merging docs/verification/runtime-backends.md
+Auto-merging docs/watcher-continuity.md
+Auto-merging tests/fm-agy-harness.test.sh
+Auto-merging tests/fm-backend-herdr-presentation-e2e.test.sh
+Auto-merging tests/fm-contributions.test.sh
+Auto-merging tests/fm-control-relaunch.test.sh
+Auto-merging tests/fm-extension-binding.test.sh
+Auto-merging tests/fm-lint.test.sh
+Auto-merging tests/fm-teardown.test.sh
+Auto-merging tests/fm-test-run.test.sh
+Auto-merging tests/fm-watcher-lock.test.sh
+Automatic merge failed; fix conflicts and then commit the result.
+--- merge into fixed branch e9b9cb54:
+Auto-merging .agents/skills/operational-home-layout/SKILL.md
+Auto-merging bin/fm-spawn.sh
+Auto-merging bin/fm-wake-lib.sh
+Auto-merging docs/architecture.md
+Auto-merging docs/configuration.md
+Auto-merging docs/supervision-host.md
+Auto-merging docs/watcher-continuity.md
+Merge made by the 'ort' strategy.
+ .agents/skills/bootstrap-diagnostics/SKILL.md   |   1 +
+ .agents/skills/operational-home-layout/SKILL.md |   3 +-
+ bin/fm-fleet-sync.sh                            | 124 ++++++++++++++++-
+ bin/fm-guard.sh                                 |  27 +++-
+ bin/fm-pr-lib.sh                                |  12 +-
+ bin/fm-spawn.sh                                 |  17 ++-
+ bin/fm-supervision-handoff.sh                   |  32 ++++-
+ bin/fm-supervision-host.sh                      |  55 +++++++-
+ bin/fm-wake-drain.sh                            |  38 +++++-
+ bin/fm-wake-lib.sh                              |  51 +++++++
+ docs/architecture.md                            |   2 +
+ docs/configuration.md                           |  10 +-
+ docs/supervision-host.md                        |   4 +-
+ docs/watcher-continuity.md                      |   6 +-
+ tests/fm-bootstrap.test.sh                      |  11 +-
+ tests/fm-fleet-sync.test.sh                     | 169 ++++++++++++++++++++++++
+ tests/fm-polytoken-harness.test.sh              |   3 +-
+ tests/fm-pr-check-security.test.sh              |  17 +--
+ tests/fm-pr-merge.test.sh                       |  25 ++++
+ tests/fm-remote-job.test.sh                     |  25 ++--
+ tests/fm-spawn-compact-adviser-disable.test.sh  | 114 ++++++++++------
+ tests/fm-spawn-herdr-lease.test.sh              |  18 ++-
+ tests/fm-supervision-host-hook.test.sh          | 148 +++++++++++++++++++++
+ tests/fm-wake-queue.test.sh                     | 147 ++++++++++++++++++++-
+ 24 files changed, 963 insertions(+), 96 deletions(-)
