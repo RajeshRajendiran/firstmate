@@ -34,6 +34,24 @@ NAMED_CLAUDE="$FAKEBIN/claude"
 ln -s /bin/bash "$FAKEBIN/omp"
 NAMED_OMP="$FAKEBIN/omp"
 
+# The e2e fixtures orphan process trees on purpose. Linux hands an orphan to the
+# nearest child subreaper (for example a `systemd --user` instance) rather than
+# to pid 1, so learn the reaper this host actually uses by orphaning a probe.
+fm_orphan_reaper() {
+  local probe reaper i=0
+  probe=$(bash -c 'sleep 30 >/dev/null 2>&1 & echo $!')
+  while [ "$i" -lt 100 ]; do
+    reaper=$(ps -o ppid= -p "$probe" 2>/dev/null | tr -d ' ')
+    [ -z "$reaper" ] || break
+    sleep 0.05
+    i=$((i + 1))
+  done
+  kill "$probe" 2>/dev/null || true
+  printf '%s\n' "${reaper:-1}"
+}
+FM_TEST_ORPHAN_REAPER=$(fm_orphan_reaper)
+export FM_TEST_ORPHAN_REAPER
+
 # --- unit layer: identity behind a deterministic process table ---------------
 
 # Run one library expression with <fakebin> shadowing ps. kill is stubbed so
@@ -1018,7 +1036,7 @@ make_primary_home() {  # <dir>
 #!/usr/bin/env bash
 if [ "${FM_FIXTURE_ORPHAN_HERE:-0}" = 1 ]; then
   i=0
-  while [ "$i" -lt 200 ] && [ "$(ps -o ppid= -p $$ 2>/dev/null | tr -d ' ')" != 1 ]; do
+  while [ "$i" -lt 200 ] && [ "$(ps -o ppid= -p $$ 2>/dev/null | tr -d ' ')" != "${FM_TEST_ORPHAN_REAPER:-1}" ]; do
     sleep 0.05
     i=$((i + 1))
   done
@@ -1031,7 +1049,7 @@ SH
   cat > "$dir/daemon.sh" <<'SH'
 #!/usr/bin/env bash
 i=0
-while [ "$i" -lt 200 ] && [ "$(ps -o ppid= -p $$ 2>/dev/null | tr -d ' ')" != 1 ]; do
+while [ "$i" -lt 200 ] && [ "$(ps -o ppid= -p $$ 2>/dev/null | tr -d ' ')" != "${FM_TEST_ORPHAN_REAPER:-1}" ]; do
   sleep 0.05
   i=$((i + 1))
 done
@@ -1155,7 +1173,7 @@ make_background_session_home() {  # <dir>
   cat > "$dir/frontend.sh" <<'SH'
 #!/usr/bin/env bash
 i=0
-while [ "$i" -lt 200 ] && [ "$(ps -o ppid= -p $$ 2>/dev/null | tr -d ' ')" != 1 ]; do
+while [ "$i" -lt 200 ] && [ "$(ps -o ppid= -p $$ 2>/dev/null | tr -d ' ')" != "${FM_TEST_ORPHAN_REAPER:-1}" ]; do
   sleep 0.05
   i=$((i + 1))
 done
@@ -1319,11 +1337,11 @@ test_e2e_background_session_keeps_its_lock_across_a_recycled_chain() {
   # the front-end that holds the lock stays alive.
   kill -TERM "$daemon"
   i=0
-  while [ "$i" -lt 200 ] && { kill -0 "$daemon" 2>/dev/null || [ "$(ps -o ppid= -p "$ptyhost" 2>/dev/null | tr -d ' ')" != 1 ]; }; do
+  while [ "$i" -lt 200 ] && { kill -0 "$daemon" 2>/dev/null || [ "$(ps -o ppid= -p "$ptyhost" 2>/dev/null | tr -d ' ')" != "$FM_TEST_ORPHAN_REAPER" ]; }; do
     sleep 0.05
     i=$((i + 1))
   done
-  [ "$(ps -o ppid= -p "$ptyhost" 2>/dev/null | tr -d ' ')" = 1 ] || fail "the pty-host was not reparented to init after the daemon ended"
+  [ "$(ps -o ppid= -p "$ptyhost" 2>/dev/null | tr -d ' ')" = "$FM_TEST_ORPHAN_REAPER" ] || fail "the pty-host was not reparented to the orphan reaper $FM_TEST_ORPHAN_REAPER after the daemon ended"
   kill -0 "$frontend" 2>/dev/null || fail "the front-end died with the daemon, so the recycled case cannot be exercised"
 
   # Phases 2-4: before the spare proves anything, a different id, the right id
