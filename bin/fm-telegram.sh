@@ -385,9 +385,13 @@ telegram_response_for_text() {
     kind=safe-ack
     reply='Received. Telegram is connected, and firstmate has your message. Firstmate will answer from the current records in the terminal.'
   elif [ "$is_question" -eq 0 ] && printf '%s' "$normalized" | grep -Eq '(^|[[:space:]])(merge|delete|remove|destroy|drop|reset|revoke|rotate|deploy|release|publish|force|kill|discard|purge|wipe|overwrite|shutdown|password|secret|token|credential|security|irreversible)([[:space:]]|$)'; then
+    # shellcheck disable=SC2100 # string label, not arithmetic; ShellCheck's
+    # cross-file dataflow conflates this with the unrelated "safe" var in
+    # fm-classify-lib.sh (pulled in via the fm-wake-lib.sh source chain).
     kind=terminal-confirmation
     reply='I received this request, but merges, destructive, irreversible, and security-sensitive actions require terminal confirmation. Please confirm in the terminal before proceeding. Firstmate has been notified there.'
   else
+    # shellcheck disable=SC2100 # string label, not arithmetic; same cross-file conflation as kind=safe-ack.
     kind=queued-ack
     reply='Received. Firstmate has been notified and will handle this in the terminal.'
   fi
