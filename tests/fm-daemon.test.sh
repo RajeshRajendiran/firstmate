@@ -1405,6 +1405,7 @@ arm_pause_ceiling() {  # <home-dir>
   mkdir -p "$1/config" && : > "$1/config/pause-ceiling"
 }
 
+# shellcheck disable=SC2031 # dir is this test's fixture path; cross-file dataflow conflates it with a sourced assignment.
 test_housekeeping_overdue_pause_opens_one_decision_in_away_mode() {
   local dir state fakebin task win pane key statusf marker identity offset blocked actual_identity rc pause_size
   dir=$(make_supercase overdue-pause-away-mode)
@@ -1498,6 +1499,7 @@ test_housekeeping_pause_ceiling_absent_keeps_the_pause_recheck() {
   pass "without config/pause-ceiling an old away-mode pause keeps the plain pause recheck"
 }
 
+# shellcheck disable=SC2031 # dir is this test's fixture path; cross-file dataflow conflates it with a sourced assignment.
 test_housekeeping_overdue_queue_failure_leaves_decision_open() {
   local dir state fakebin task win pane statusf
   dir=$(make_supercase overdue-queue-retry)
@@ -1566,6 +1568,7 @@ test_overdue_open_decision_without_marker_is_not_repeated() {
   pass "an open overdue decision with no marker is not opened again"
 }
 
+# shellcheck disable=SC2031 # dir and route are this test's fixture values; cross-file dataflow conflates them with sourced assignments.
 test_housekeeping_overdue_queue_failure_resume_discards() {
   local event route dir state fakebin task win pane statusf original_enqueue original_append undated
   original_enqueue=$(declare -f escalate_add)
@@ -1589,12 +1592,14 @@ test_housekeeping_overdue_queue_failure_resume_discards() {
         fixture() { PATH="$fakebin:$PATH" FM_FAKE_TMUX_WINDOW="$win" FM_FAKE_TMUX_CAPTURE="$pane" \
           FM_HOME="$dir" FM_STATE_OVERRIDE="$state" FM_PAUSE_UNDATED_MAX_SECS=$undated FM_ESCALATE_BATCH_SECS=999999 "$@"; }
         original_append=$(declare -f fm_wake_status_append_self_announced)
+        # shellcheck disable=SC2329 # Invoked indirectly by the function under test.
         escalate_add() { return 1; }
         fixture housekeeping "$state"
         [ -e "$state/.paused-overdue-$task" ] || fail "failed queue lost the overdue marker"
         undated=86400
         printf '%s: worker changed wait\n' "$event" >> "$statusf"
         eval "$original_enqueue"
+        # shellcheck disable=SC2329 # Invoked indirectly by the function under test.
         fm_wake_status_append_self_announced() { return 2; }
         case "$route" in
           housekeeping) fixture housekeeping "$state" ;;
@@ -1620,6 +1625,7 @@ test_housekeeping_overdue_queue_failure_resume_discards() {
   pass "failed enqueue followed by a worker event closes without an obsolete alert, retaining failed resolutions"
 }
 
+# shellcheck disable=SC2031 # dir is this test's fixture path; cross-file dataflow conflates it with a sourced assignment.
 test_overdue_reconcile_ignores_unrelated_and_repeated_pause() {
   local dir state task statusf identity offset event
   for event in blocked repeated prose custom "done" merged configured-resolve; do
@@ -1666,6 +1672,7 @@ test_overdue_reconcile_ignores_unrelated_and_repeated_pause() {
   pass "unrelated blockers and repeated pauses preserve overdue decisions"
 }
 
+# shellcheck disable=SC2031 # dir is this test's fixture path; cross-file dataflow conflates it with a sourced assignment.
 test_housekeeping_overdue_initial_publication_reconciles_resume() {
   local timing dir state task statusf original_append
   for timing in before after; do
@@ -1700,6 +1707,7 @@ test_housekeeping_overdue_initial_publication_reconciles_resume() {
   pass "initial overdue publication reconciles resumes on either side of its blocker append"
 }
 
+# shellcheck disable=SC2031 # dir is this test's fixture path; cross-file dataflow conflates it with a sourced assignment.
 test_housekeeping_quiet_overdue_pause_opens_decision() {
   local dir state fakebin task win pane statusf
   dir=$(make_supercase quiet-overdue-pause)
@@ -1724,6 +1732,7 @@ test_housekeeping_quiet_overdue_pause_opens_decision() {
   pass "quiet-mode housekeeping applies the overdue pause ceiling"
 }
 
+# shellcheck disable=SC2031 # dir is this test's fixture path; cross-file dataflow conflates it with a sourced assignment.
 test_housekeeping_overdue_pause_preserves_prior_actionable_event() {
   local dir state fakebin task win pane statusf blocked
   dir=$(make_supercase overdue-pause-unread-event)
