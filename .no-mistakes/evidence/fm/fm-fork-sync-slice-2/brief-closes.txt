@@ -1,0 +1,19 @@
+$ fm-brief.sh t-closes-ok demo --mode no-mistakes --closes 42
+scaffolded: /tmp/fm-lab.XDoNgV/data/t-closes-ok/brief.md (ship, mode=no-mistakes; replace {TASK} and {FIRSTMATE_SPEC})
+rc=0
+brief files: 
+/tmp/fm-lab.XDoNgV/data/t-closes-ok/brief.md:22:1. First action: create your branch: `git checkout -b fm/t-closes-ok --`
+/tmp/fm-lab.XDoNgV/data/t-closes-ok/brief.md:27:2. Keep project edits inside this worktree; keep proof and scratch output outside it, under `/tmp/fm-lab.XDoNgV/data/t-closes-ok/` or a temporary directory.
+/tmp/fm-lab.XDoNgV/data/t-closes-ok/brief.md:32:   `echo "{state} [at=<epoch>]: {one short line}" >> '/tmp/fm-lab.XDoNgV/state/t-closes-ok.status' && { [ ! -e '/tmp/fm-lab.XDoNgV/config/fleet-ledger' ] || '{run-worktree}/bin/fm-fleet-ledger.sh' appended '/tmp/fm-lab.XDoNgV/config' '/tmp/fm-lab.XDoNgV/state/t-closes-ok.status' >/dev/null 2>&1 || true; }`
+/tmp/fm-lab.XDoNgV/data/t-closes-ok/brief.md:56:   For a no-mistakes ask-user gate specifically, escalate all ask-user findings as one event plus one snapshot file, using that same shape even when the gate holds only a single ask-user finding: write only the ask-user findings, verbatim and unparaphrased (id, severity, file, line, description, authority), to `/tmp/fm-lab.XDoNgV/data/t-closes-ok/nm-<run>-findings.txt`, then report the gate with
+/tmp/fm-lab.XDoNgV/data/t-closes-ok/brief.md:57:   `needs-decision [at=<epoch>] [key=nm-<run>-<step>]: ask-user findings=<id1>,<id2>,... file=/tmp/fm-lab.XDoNgV/data/t-closes-ok/nm-<run>-findings.txt`
+
+$ fm-brief.sh t-closes-bad demo --mode no-mistakes --closes abc
+error: fm-brief.sh --closes: closes 'abc' is not a positive issue number
+rc=1
+
+$ fm-brief.sh t-closes-zero demo --mode no-mistakes --closes 0
+error: fm-brief.sh --closes: closes '0' is not a positive issue number
+rc=1
+98:Delivery contract: mode=no-mistakes closes=42
+104:This task closes issue #42: pass `--closes 42` on every `no-mistakes axi run` that starts a run, including a new run after a failed or cancelled one, because a run started without it drops the closing reference from the PR body.

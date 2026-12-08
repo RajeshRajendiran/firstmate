@@ -1,0 +1,557 @@
+
+================================================================================
+SESSION START - /tmp/fm-lab.XDoNgV
+================================================================================
+
+LOCK
+--------------------------------------------------------------------------------
+lock acquired: harness pid 1417405
+
+HOME ROLE
+--------------------------------------------------------------------------------
+fm-role: user (default)
+
+BOOTSTRAP
+--------------------------------------------------------------------------------
+(silent - all good)
+
+WAKE QUEUE
+--------------------------------------------------------------------------------
+(no queued wakes)
+================================================================================
+SUPERVISION OPERATING INSTRUCTIONS - primary harness: claude
+================================================================================
+Current state:
+- Lock: held by this session; this session owns normal supervision unless away mode says otherwise.
+- Away/quiet mode: inactive.
+- X mode: inactive; use the default watcher cadence.
+- Supervision host: on; it takes away-posture wakes and, where the dialog mirror is verified, eligible attended wakes itself, and hands the rest to you (protocol at the end of this block).
+- Ordinary wake: the Stop-owned auto-arm (bin/fm-claude-stop-autoarm.sh) already owns watcher continuity; drain and handle the wake, and do not arm another cycle yourself.
+
+Mode: Claude Stop-hook-owned supervision.
+
+When this session owns supervision and away mode is not active:
+1. Drain first with `bin/fm-wake-drain.sh`.
+   After handling all emitted wakes and reconciling open decisions and unread status lines, run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`; until then the work remains durable for idempotent re-handling after interruption.
+2. Routine watcher arm and re-arm are owned by the Stop `asyncRewake` hook (`bin/fm-claude-stop-autoarm.sh`), never by you.
+   Every turn end while supervision is needed launches or attaches one home-scoped watcher cycle with no model command and no model tokens.
+   An actionable close wakes you through the hook's exit-2 rewake, delivered as a `Stop hook feedback` message.
+3. On a `Stop hook feedback` wake (`signal:`, `stale:`, `check:`, or `heartbeat`), run `bin/fm-wake-drain.sh` first and handle the wake.
+   Do not run `bin/fm-watch-arm.sh` after an ordinary wake; the next turn end re-arms automatically when supervision is still needed.
+   Do not invent a wake from an attach-status line alone; drain and act only on real wake records, the drain's `OPEN DECISIONS` and `UNREAD STATUS` entries, or a real watcher reason line.
+4. On the one `Stop hook feedback` automatic-mechanism failure notice (`firstmate watcher auto-arm FAILED ...`), drain, inspect the automatic mechanism failure, and do not turn the notice into a repeating manual-arm loop.
+5. If the Stop hook does not claim the home or reports an exhausted failure, inspect its registration and watcher startup path before ending blind.
+   Keep the Stop-owned automatic mechanism as the only Claude arm owner.
+6. Treat `watcher: started ...` and `watcher: attached ...` inside automatic arm output as proof that one live cycle exists.
+   On attach, the arm follows verified identity-matched successors instead of exiting when the first cycle ends.
+7. The durable wake queue preserves actionable events between a rewake and the next Stop-launched arm, while the bounded turn-end guard prevents a blind Stop when recovery did not start.
+   No PreToolUse hook denies fleet commands based on watcher status.
+   [`watcher-continuity.md`](../watcher-continuity.md) owns the exact session-lock recovery boundary.
+8. The turn-end guard (`bin/fm-turnend-guard.sh --claude`) remains the final backstop.
+   It requires the PID-strict live-watcher and fresh-beacon predicate at the Stop boundary, except for the Claude-specific foreign-live-owner safe exit owned by [`turnend-guard.md`](../turnend-guard.md#guard-predicates); that document also owns the distinct model-aware mid-turn pull-guard rules.
+   Otherwise, it allows the stop when a watcher is healthy or an open auto-arm generation claim owns recovery, while fresh failure epochs advance the bounded one-time attended fail-open progression described there.
+9. Waiting on the hook-owned cycle is silent: do not send idle progress while the watcher is parked.
+
+The watcher itself remains `bin/fm-watch.sh`, and `bin/fm-watch-arm.sh` remains the verified arm wrapper that the Stop hook foregrounds on a home that opted out of the [supervision host](../supervision-host.md) (`config/supervision-host-off`).
+Re-arm attaches to an existing healthy cycle when one is already present and follows its verified successor chain.
+See [`watcher-continuity.md`](../watcher-continuity.md) for the arm-layer successor and clean-close failure contract and the Claude ownership model.
+
+Supervision host: on for this home (`config/supervision-host-off` turns it off; [`supervision-host.md`](../supervision-host.md) owns the design).
+The Stop hook runs the supervision host in the arm's place, and everything above still holds with these additions:
+1. Attended (no away record, including a quiet-mode record; see [Postures](../supervision-host.md#postures)): a headless supervision session takes the wakes the supervision branch may take and never wakes you for a routine outcome, so fewer wakes reach you; check wakes, decision wakes, and whatever it cannot take still reach you exactly as above.
+   `supervision-host: branch-outcome: ...` means it handled a wake and recorded captain outcomes for you: run `bin/fm-wake-drain.sh`, process each entry of its `BRANCH OUTCOMES` section as firstmate from the task's current state, because each entry says how long ago it was recorded (tell the captain, land or merge what is ready, answer or escalate a decision, or act on a blocker; your reply covers only entries still open, as if a settled one, such as a PR since merged, had never been listed), then run the `mark-processed` acknowledgement it prints; every drain presents them again until you do.
+   `supervision-host: the supervision session could not take this wake ...` means the wake is yours: handle it as above.
+   A failing turn may include a `supervision-host:` health note about repeated engine errors: tell the captain when it matters and handle the handed-back wake as usual; during cooldown later attended closes reach you unchanged.
+   Routine outcomes never wake you; your next drain lists only visible routine outcomes under `BRANCH OUTCOMES, ROUTINE` for awareness, with nothing to acknowledge. Silent rows do not appear there, but remain available through `bin/fm-branch-outcome.sh list`.
+2. Away (an away record exists and no daemon runs): the host hands each wake to a headless away session that runs the supervision branch's contract under the record, and you are parked.
+   Only a wake the host hands back reaches you, as `Stop hook feedback` carrying the close plus one `supervision-host: <why>` line.
+   That wake is automatic supervision, not the captain's return: drain and handle it under the away posture, and never run the return from it.
+   After the return, a `supervision-host:` line naming the captain's return during a turn means that turn has visible outcomes missing from the return brief, whether the wake was handled or handed back: relay every following `supervision-host: outcome ...` line to the captain (the rows also remain in `bin/fm-branch-outcome.sh list`), then drain and handle any queued wake before acknowledging.
+   Each such visible outcome is also a queued `check: supervision-host outcome <n> ... was recorded after the captain returned` wake, which the drain presents until acknowledged: relay each outcome once, whichever arrives first, and acknowledge its `BRANCH OUTCOMES` entry too when it has one. Silent outcomes remain in the store but do not generate a handoff line or check wake.
+3. `supervision-host: cycle boundary ...` means the host ended its park at its bound: run `bin/fm-wake-drain.sh`, handle whatever it presents, run its printed acknowledgement (an empty queue prints `--ack-through 0`), and end the turn; the next park starts at that turn end.
+4. A guarded command that exits 6 naming the branch actor's lease means the supervision session is handling that task right now: leave the lease alone and retry after it releases, which it does when its turn ends.
+5. Captain outcomes the away session records stay in the outcome store until the return drain presents them; the return brief (`bin/fm-afk-return.sh`) counts them and points you to the `BRANCH OUTCOMES` section for processing and acknowledgement ([Captain outcomes](../supervision-host.md#captain-outcomes)).
+6. `/afk` writes only the record here (`bin/fm-afk-launch.sh start-native` refuses the away daemon on this home); for `/quiet`, follow the [quiet skill](../../.agents/skills/quiet/SKILL.md).
+
+
+================================================================================
+READ-ONCE CONTRACT
+================================================================================
+Everything below is printed in full for this session start: every state/*.meta,
+a compact data/backlog.md listing, a bounded tail of every state/*.status,
+data/projects.md, data/secondmates.md, data/captain.md, data/captain-shared.md,
+and data/learnings.md.
+Do NOT re-read any of them after reading this digest, and do NOT bulk-read
+data/backlog.md or state/*.status: re-reading everything defeats the entire
+point of this command.
+
+Go to a source directly only when:
+  - this digest flagged it ABSENT (then rebuild or create it per AGENTS.md),
+  - its contents looked unparseable or corrupt,
+  - an individual full status log is needed for older wake-event history, or a
+    status line was capped and its tail matters (each task's full log path is
+    printed with its tail),
+  - a full task body is needed (bin/fm-tasks-axi.sh show <id> --full, or data/backlog.md),
+  - the backlog listing disclosed omitted queued items and this turn needs them,
+  - the NETWORK CHECKS section reported its checks still IN PROGRESS and this
+    turn needs their verdict (bin/fm-startup-network.sh report),
+  - or a STARTUP TRUNCATED banner named the stage that would have printed it, in
+    which case that stage's sources were never emitted and must be reconciled.
+
+================================================================================
+FLEET STATE
+================================================================================
+
+data/backlog.md
+--------------------------------------------------------------------------------
+ABSENT
+
+Work under way (state/*.meta)
+--------------------------------------------------------------------------------
+(none)
+
+Orphan status logs (state/*.status without matching .meta)
+--------------------------------------------------------------------------------
+(none)
+
+AFK
+--------------------------------------------------------------------------------
+absent
+
+================================================================================
+NETWORK CHECKS
+================================================================================
+completed off the startup path in 4s: GitHub authentication, dead-secondmate relaunch, secondmate convergence, pending handoff delivery, project clone refresh with its drift reporting, and inactive terminal-outcome reconciliation.
+(silent - no problems found)
+
+================================================================================
+CONTEXT
+================================================================================
+
+data/projects.md
+--------------------------------------------------------------------------------
+ABSENT
+
+data/secondmates.md
+--------------------------------------------------------------------------------
+ABSENT
+
+data/captain.md
+--------------------------------------------------------------------------------
+ABSENT
+
+data/captain-shared.md (shared, main-authoritative, read-only in secondmate homes)
+--------------------------------------------------------------------------------
+ABSENT
+
+data/learnings.md
+--------------------------------------------------------------------------------
+- learning 1: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 2: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 3: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 4: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 5: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 6: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 7: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 8: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 9: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 10: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 11: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 12: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 13: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 14: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 15: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 16: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 17: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 18: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 19: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 20: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 21: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 22: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 23: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 24: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 25: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 26: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 27: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 28: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 29: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 30: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 31: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 32: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 33: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 34: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 35: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 36: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 37: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 38: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 39: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 40: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 41: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 42: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 43: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 44: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 45: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 46: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 47: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 48: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 49: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 50: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 51: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 52: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 53: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 54: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 55: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 56: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 57: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 58: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 59: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 60: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 61: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 62: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 63: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 64: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 65: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 66: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 67: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 68: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 69: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 70: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 71: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 72: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 73: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 74: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 75: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 76: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 77: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 78: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 79: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 80: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 81: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 82: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 83: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 84: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 85: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 86: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 87: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 88: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 89: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 90: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 91: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 92: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 93: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 94: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 95: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 96: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 97: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 98: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 99: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 100: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 101: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 102: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 103: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 104: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 105: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 106: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 107: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 108: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 109: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 110: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 111: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 112: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 113: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 114: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 115: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 116: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 117: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 118: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 119: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 120: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 121: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 122: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 123: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 124: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 125: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 126: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 127: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 128: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 129: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 130: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 131: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 132: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 133: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 134: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 135: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 136: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 137: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 138: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 139: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 140: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 141: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 142: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 143: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 144: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 145: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 146: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 147: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 148: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 149: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 150: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 151: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 152: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 153: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 154: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 155: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 156: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 157: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 158: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 159: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 160: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 161: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 162: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 163: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 164: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 165: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 166: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 167: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 168: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 169: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 170: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 171: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 172: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 173: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 174: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 175: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 176: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 177: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 178: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 179: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 180: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 181: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 182: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 183: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 184: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 185: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 186: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 187: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 188: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 189: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 190: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 191: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 192: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 193: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 194: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 195: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 196: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 197: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 198: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 199: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 200: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 201: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 202: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 203: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 204: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 205: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 206: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 207: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 208: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 209: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 210: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 211: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 212: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 213: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 214: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 215: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 216: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 217: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 218: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 219: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 220: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 221: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 222: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 223: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 224: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 225: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 226: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 227: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 228: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 229: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 230: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 231: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 232: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 233: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 234: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 235: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 236: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 237: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 238: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 239: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 240: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 241: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 242: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 243: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 244: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 245: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 246: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 247: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 248: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 249: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 250: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 251: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 252: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 253: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 254: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 255: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 256: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 257: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 258: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 259: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 260: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 261: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 262: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 263: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 264: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 265: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 266: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 267: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 268: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 269: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 270: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 271: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 272: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 273: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 274: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 275: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 276: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 277: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 278: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 279: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 280: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 281: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 282: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 283: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 284: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 285: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 286: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 287: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 288: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 289: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 290: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 291: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 292: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 293: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 294: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 295: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 296: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 297: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 298: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 299: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 300: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 301: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 302: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 303: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 304: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 305: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 306: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 307: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 308: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 309: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 310: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 311: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 312: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 313: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 314: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 315: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 316: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 317: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 318: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 319: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 320: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 321: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 322: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 323: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 324: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 325: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 326: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 327: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 328: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 329: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 330: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 331: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 332: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 333: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 334: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 335: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 336: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 337: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 338: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 339: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 340: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 341: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 342: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 343: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 344: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 345: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 346: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 347: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 348: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 349: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 350: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 351: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 352: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 353: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 354: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 355: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 356: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 357: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 358: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 359: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 360: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 361: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 362: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 363: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 364: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 365: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 366: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 367: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 368: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 369: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 370: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 371: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 372: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 373: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 374: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 375: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 376: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 377: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 378: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 379: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 380: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 381: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 382: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 383: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 384: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 385: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 386: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 387: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 388: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 389: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 390: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 391: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 392: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 393: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 394: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 395: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 396: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 397: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 398: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 399: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+- learning 400: some fairly long lesson text about fleet behavior to pad the digest size well past a hook output cap
+
+================================================================================
+NEXT STEP
+================================================================================
+Follow the supervision operating instructions block above for harness 'claude'.
+This script never starts supervision itself.
+
+The digest above is complete for this session start. The READ-ONCE CONTRACT
+section near the top of it governs what may still be read from disk.
