@@ -1,0 +1,18 @@
+ok - an unconfigured home keeps the foreground checkpoint and every park hook is inert
+ok - the park admits numeric releases >=0.163.0 and fails closed on other version output
+ok - the single-flight claim admits one park, which delivers its wake through the native queue
+ok - a Stop that meets a delivered park's claim held 1s waits for its release and rearms
+ok - a Stop that meets a delivering park's claim held 4s waits for its release and rearms
+ok - a failed native queue delivery latches the session to foreground fallback
+ok - a latched fallback does not force a Stop turn when nothing needs supervision
+ok - a queued result left when supervision ends is delivered once and recorded as delivered
+ok - a failed final delivery of a queued result latches the session to foreground fallback
+ok - an empty queue when supervision ends records idle with no delivery
+ok - a repeated arm failure latches the session to foreground fallback
+ok - a session resumed under a replaced Codex process re-registers with the lock its digest re-takes, parks quietly, and delivers one wake
+ok - resume re-registration refuses a live foreign owner, an unsupported release, a latched fallback, a non-TUI session, another session's Stop, and a lock taken elsewhere
+ok - a delayed resume waits for the lock claim and leaves the winning session's registration intact
+ok - a held lock claim never delays a lock-owning session start and bounds a resume's wait without registering
+ok - a needs-decision written after an expired checkpoint while no watcher ran is queued once, re-enters the resumed session once, and the re-armed park stays quiet
+ok - the watcher exits when the park owner bound to it is gone
+ok - the model-free Codex host keeps one watcher across quiet boundaries with no model output and warm-compacts on the restarted clock

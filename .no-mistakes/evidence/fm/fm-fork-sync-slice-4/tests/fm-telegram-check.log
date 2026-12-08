@@ -1,0 +1,12 @@
+ok - fm-telegram-check: help and usage plumbing
+ok - fm-telegram-check: arm writes and binds, re-arm is idempotent, disarm removes
+ok - fm-telegram-check: arm and listen are mutually exclusive
+ok - fm-telegram-check: listen-arm and standing check are mutually exclusive
+ok - fm-telegram-check: a successful poll that surfaces a message emits one wake line
+ok - fm-telegram-check: polling invokes the acknowledgement-only background responder
+ok - fm-telegram-check: a poll failure is reported once and re-reported after recovery
+ok - fm-telegram-check: an unconfigured home is reported once, not every poll
+ok - fm-telegram-check: a slow poll times out into a one-line report
+ok - fm-telegram-check: standing check stays silent while listen source is active
+ok - fm-telegram-check: a missing Telegram plane is reported, not assumed
+ok - fm-telegram-check: listen-arm resolves a relative FM_HOME

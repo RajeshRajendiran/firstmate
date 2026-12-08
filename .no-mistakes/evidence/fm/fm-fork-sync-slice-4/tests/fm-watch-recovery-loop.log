@@ -1,0 +1,5 @@
+ok - repeated reconcile/re-arm (captured) announces once, delivers new work and settles after acknowledgement
+ok - repeated reconcile/re-arm (empty) announces once, delivers new work and settles after acknowledgement
+ok - a resurfacing handling successor stays alive and supervises instead of going blind
+ok - a handling successor resurfaces a row appended during startup
+ok - unacknowledged recovery is announced at most once per generation and the successor stays alive

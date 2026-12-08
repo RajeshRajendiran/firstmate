@@ -1,0 +1,24 @@
+ok - fm-usage-warner: help and usage plumbing
+ok - usage banners support silent delivery and preserve the default
+ok - fm-usage-warner: an unconfigured home sees no behaviour change
+ok - fm-usage-warner: config parsing keeps only valid directives, including colon-containing ids
+ok - fm-usage-warner: edge-triggered de-dupe crosses once, stays quiet, and re-arms on drop
+ok - fm-usage-warner: tiered thresholds on one window each warn on their own crossing
+ok - fm-usage-warner: a v1 de-dupe record is read without crashing or re-warning
+ok - fm-usage-warner: multiple crossings in one read batch into a single notification
+ok - fm-usage-warner: a repeated directive reports its crossing once
+ok - fm-usage-warner: overlapping checks warn once for one crossing
+ok - fm-usage-warner: a configured but absent window id is silently skipped
+ok - fm-usage-warner: a window missing from one read keeps its crossing recorded
+ok - fm-usage-warner: the read is always strictly read-only
+ok - fm-usage-warner: a schema-6 snapshot resolves the default account lane
+ok - fm-usage-warner: a missing quota-axi is reported once until it changes
+ok - fm-usage-warner: a missing jq is reported by name
+ok - fm-usage-warner: a malformed quota-axi response is reported
+ok - fm-usage-warner: a slow read is bounded and reported as a timeout
+ok - fm-usage-warner: the read bound is cut to fit a lowered FM_CHECK_TIMEOUT
+ok - fm-usage-warner: a watcher bound with no room for a read is recorded as not measured
+ok - fm-usage-warner: an unconfigured invocation never fails on unused environment
+ok - fm-usage-warner: arm refuses without a configured threshold, mirroring the opt-in gate
+ok - fm-usage-warner: arm refuses on a platform with no Notification Center path
+ok - fm-usage-warner: shim-writing arm cases are macOS-only; skipping on Linux
