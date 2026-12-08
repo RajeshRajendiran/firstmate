@@ -1,0 +1,23 @@
+ok - raw-byte parser accepts canonical URLs and rejects the complete adversarial matrix
+ok - GitHub Enterprise config resolves override, home, then the library code root
+ok - GitHub Enterprise hosts are accepted only when the home names them and their host reaches every forge call
+ok - GitLab merge requests are followed on any instance and never wake falsely
+ok - arming baselines an already degraded change so only a later failure wakes
+ok - arming records its baseline, including an on-train merge request, before publishing the poll
+ok - a stalled baseline read fails arming without a lock or poll
+ok - a stalled re-arm leaves the previous watch and metadata intact
+ok - an unreadable baseline read permits arming with an unknown baseline
+ok - the merge-time re-record skips the baseline read and keeps the watch's marker
+ok - Forgejo poll reads one pull request by number through tea api and wakes only on merged true
+ok - Forgejo login match parses tea's JSON in every line shape, in the helper and the static poll
+ok - the Gerrit watch wakes only on an explicit merged status and never on submittability
+ok - Gerrit arming records no patch set revision and the merge path refuses to submit
+ok - Gerrit arming accepts a published HEAD only by the change's current patch set tree
+ok - a no-mistakes Gerrit ready report requires the pipeline's fixes recovered into the published copy
+ok - validated merged polls notify once and retire before the next watcher cycle
+ok - a repeat identical merged poll for an already-notified task is absorbed, never queued as a main-blocking row
+ok - a failed upward merge report keeps its poll armed for repair and retry
+ok - a lane merged through bin/fm-pr-merge.sh is still cleaned up when its poll sees the merge
+ok - a failed cleanup queue keeps the merged poll armed until cleanup retries
+ok - staged self-merge and poll interleavings are never silent
+ok - queued merges retain their away authority after captain return

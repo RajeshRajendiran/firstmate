@@ -1,0 +1,11 @@
+$ fm-brief.sh scout-norepo --scout
+scaffolded: /tmp/fm-lab.evZr8u/data/scout-norepo/brief.md (scout; replace {TASK} and {FIRSTMATE_SPEC})
+rc=0
+16:You are in a disposable git worktree of the task repository, at a detached HEAD on a clean default branch.
+$ fm-brief.sh ship-norepo --mode direct-PR
+error: ship briefs require a repository: fm-brief.sh <task-id> <repo-name> --mode <mode>
+rc=1
+ls: cannot access '/tmp/fm-lab.evZr8u/data/ship-norepo': No such file or directory
+$ fm-brief.sh --scout (no task id)
+error: briefs require a task id as the first positional argument; see fm-brief.sh --help
+rc=1

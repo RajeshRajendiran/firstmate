@@ -1,0 +1,20 @@
+1..18
+ok - sweep: the 31 October dead worker and unlanded finished work are orphans
+ok - sweep: a paused, a held, and a blocked row each carry a typed reason
+ok - sweep: the grace window and a working worker are typed reasons
+ok - sweep: finished and unanswered work with a live worker is orphaned
+ok - sweep: a worker that exited to its shell is an orphan, not idle-watched
+ok - sweep: unanswered keyed questions and stopped workers are orphans
+ok - sweep: an unreadable endpoint is not reported as a dead worker
+ok - sweep: quoted values holding commas are read whole
+ok - sweep: Queued orphans, held and secondmate rows, and a missing task record
+ok - sweep: ready public-followup obligations are not read as dispatchable rows
+ok - sweep: TOON-quoted numeric and boolean ids are read as their real ids
+ok - sweep: a ready row held by a full lane cap is progressing and wakes nobody
+ok - sweep: an undeterminable lane capacity still reports the ready row as an orphan
+ok - heartbeat: the 31 October orphans wake firstmate and reset the backoff
+ok - heartbeat: a still-orphaned item re-fires without duplicating its queued wake
+ok - heartbeat: paused, held, and blocked rows stay silent
+ok - heartbeat: a hung sweep is cut off at its bound and queued as a sweep failure
+ok - without config/progress-sweep the heartbeat raises no progress-orphan wake
+FM_TEST_COMPLETE

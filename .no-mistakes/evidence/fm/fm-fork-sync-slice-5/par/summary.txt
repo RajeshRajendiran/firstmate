@@ -1,0 +1,14 @@
+fm-supervision-events exit=0
+fm-wake-queue exit=1
+fm-merge-local exit=0
+fm-progress-sweep exit=0
+fm-contributions-reraise exit=0
+fm-control-relaunch exit=1
+fm-fleet-sync exit=0
+fm-session-lock-ancestry exit=1
+fm-claude-stop-autoarm exit=1
+fm-watcher-lock exit=0
+fm-task-delivery exit=0
+fm-pr-check-security exit=124
+fm-teardown exit=124
+fm-supervision-host-hook exit=124

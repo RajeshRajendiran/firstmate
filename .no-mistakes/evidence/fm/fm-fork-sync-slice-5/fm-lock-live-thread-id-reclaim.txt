@@ -1,0 +1,16 @@
+=== target 67385867 ===
+[target2] python holder pid=737313; its secondary thread id=737339; /proc/737339/status Tgid=737313; kill -0 737339 -> alive
+[target2] state/.lock before: 737339
+[target2] fm-lock.sh: lock acquired: harness pid 737438
+[target2] fm-lock.sh: rc=0
+[target2] fm-lock.sh: session(omp) pid=737438
+[target2] state/.lock after: 737438
+[target2] status: lock: stale (pid 737438 dead or not a harness)
+=== base 09c03e63 (before a231a707) ===
+[base2] python holder pid=738109; its secondary thread id=738123; /proc/738123/status Tgid=738109; kill -0 738123 -> alive
+[base2] state/.lock before: 738123
+[base2] fm-lock.sh: error: another live firstmate session holds the lock (pid 738123); operate read-only until resolved
+[base2] fm-lock.sh: rc=1
+[base2] fm-lock.sh: session(omp) pid=738209
+[base2] state/.lock after: 738123
+[base2] status: lock: stale (pid 738123 dead or not a harness)

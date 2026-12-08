@@ -1,0 +1,4 @@
+fm-session-lock-ancestry exit=1
+fm-claude-stop-autoarm exit=0
+fm-wake-queue exit=124
+fm-control-relaunch exit=124

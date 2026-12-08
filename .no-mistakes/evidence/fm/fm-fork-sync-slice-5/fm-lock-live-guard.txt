@@ -1,0 +1,6 @@
+[guard] live omp-named leader pid=732082 (Tgid=732082) recorded in state/.lock
+[guard] fm-lock.sh: error: another live firstmate session holds the lock (pid 732082); operate read-only until resolved
+[guard] fm-lock.sh: rc=1
+[guard] fm-lock.sh: session(omp) pid=732536
+[guard] state/.lock after: 732082
+[guard] status: lock: held by live harness pid 732082
