@@ -1,0 +1,3 @@
+BASELINE pre-fix (e3af523e) SIGTERM:
+  exit=143
+  quota scratch dirs after SIGTERM: [fm-claude-account-quota.urDpWD]

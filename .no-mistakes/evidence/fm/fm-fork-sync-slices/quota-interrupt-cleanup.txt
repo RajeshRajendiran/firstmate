@@ -1,0 +1,16 @@
+SIGTERM: scratch during read: fm-claude-account-quota.RtjSb4
+fm-timeout-status.RZ0b50
+  script exit=143
+  scratch after SIGTERM: [fm-timeout-status.RZ0b50]
+SIGINT: scratch during read: fm-claude-account-quota.2upMXs
+fm-timeout-status.HDHuGI
+  script exit=0
+  scratch after SIGINT: [fm-timeout-status.RZ0b50]
+SIGHUP: scratch during read: fm-claude-account-quota.n4lStV
+fm-timeout-status.f6gqz5
+/bin/bash: line 26: 596700 Hangup                  env -i HOME=$LAB/userhome PATH="$LAB/slowbin:$PATH" TMPDIR=$LAB/scratch FM_HOME=$LAB/home setsid bin/fm-claude-account-quota.sh > $LAB/out.$sig 2>&1
+  script exit=129
+  scratch after SIGHUP: [fm-timeout-status.f6gqz5]
+SIGINT (default disposition): scratch during read: ['fm-claude-account-quota.gpKYrW', 'fm-timeout-status.wRzeKK']
+  script exit= -2
+  quota scratch dirs after SIGINT: []

@@ -1,0 +1,16 @@
+$ bin/fm-claude-account-quota.sh   (real quota-axi, two empty disposable account roots)
+claude-account-quota:
+  row: /tmp/fm-quota-lab.PikKI5/acctA  root=/tmp/fm-quota-lab.PikKI5/acctA  uncertainty: quota unknown (unavailable: Claude profile credentials missing)
+  row: /tmp/fm-quota-lab.PikKI5/acctA  root=/tmp/fm-quota-lab.PikKI5/acctA  uncertainty: no applicable quota scope
+  row: /tmp/fm-quota-lab.PikKI5/acctB  root=/tmp/fm-quota-lab.PikKI5/acctB  uncertainty: quota unknown (unavailable: Claude profile credentials missing)
+  row: /tmp/fm-quota-lab.PikKI5/acctB  root=/tmp/fm-quota-lab.PikKI5/acctB  uncertainty: no applicable quota scope
+exit=0
+$ bin/fm-codex-account-quota.sh --model gpt-5.5   (real quota-axi)
+codex-account-quota:
+  row: /tmp/fm-quota-lab.PikKI5/acctA  root=/tmp/fm-quota-lab.PikKI5/acctA  uncertainty: quota unknown (unavailable: Codex profile credentials missing)
+  row: /tmp/fm-quota-lab.PikKI5/acctA  root=/tmp/fm-quota-lab.PikKI5/acctA  uncertainty: no applicable quota scope
+  row: /tmp/fm-quota-lab.PikKI5/acctB  root=/tmp/fm-quota-lab.PikKI5/acctB  uncertainty: quota unknown (unavailable: Codex profile credentials missing)
+  row: /tmp/fm-quota-lab.PikKI5/acctB  root=/tmp/fm-quota-lab.PikKI5/acctB  uncertainty: no applicable quota scope
+exit=0
+$ ls TMPDIR scratch after runs:
+(entries: 0)
