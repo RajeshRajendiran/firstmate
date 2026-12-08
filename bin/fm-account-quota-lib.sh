@@ -79,6 +79,9 @@ fm_account_quota_report() {
     printf 'error: cannot create a scratch directory\n' >&2
     return 2
   }
+  local saved_exit_trap
+  saved_exit_trap=$(trap -p EXIT)
+  trap 'rm -rf "$work"' EXIT
 
   # Every entry becomes {account, root, snapshot} or {account, root, error}.
   : > "$work/accounts.jsonl"
@@ -99,6 +102,7 @@ fm_account_quota_report() {
     fi >> "$work/accounts.jsonl" || {
       printf 'error: cannot record the quota reading for %s\n' "$entry" >&2
       rm -rf "$work"
+      if [ -n "$saved_exit_trap" ]; then eval "$saved_exit_trap"; else trap - EXIT; fi
       return 2
     }
   done <<< "$listed"
@@ -136,5 +140,6 @@ fm_account_quota_report() {
     rc=2
   }
   rm -rf "$work"
+  if [ -n "$saved_exit_trap" ]; then eval "$saved_exit_trap"; else trap - EXIT; fi
   return "$rc"
 }
