@@ -1,0 +1,88 @@
+ok - disposable watcher refuses inherited state outside its marked lab
+ok - tombstone cleanup respects a live reaper and recovers a recycled reaper pid
+ok - wait deadline diagnoses and reaps a stopped test child without hanging
+ok - simultaneous watcher starts leave exactly one live process
+ok - fm_pid_identity real ps fallback is locale-invariant
+ok - fm_pid_identity is locale-invariant across LC_ALL/LC_TIME
+ok - fm_pid_identity ps fallback is terminal-width-invariant
+ok - /proc process identity ignores simulated btime changes
+ok - /proc process identity detects pid reuse
+ok - MSYS /proc process identity regression skipped on non-Windows host
+ok - TERM after singleton acquisition runs watcher cleanup
+ok - killed watcher stale lock is reclaimed
+ok - dead watcher reclaim fails promptly when downtime marker cannot be published
+tests/fm-watcher-lock.test.sh: line 2784: 2131712 Killed                  FM_STATE_OVERRIDE="$state" bash -c '
+    . "$1"
+    fm_lock_remove_path() {
+      if [ "$1" = "$STATE/.watch.lock" ]; then
+        kill -KILL "${BASHPID:-$$}"
+      fi
+      return 1
+    }
+    fm_lock_try_acquire "$2"
+  ' _ "$LIB" "$lockdir" > /dev/null 2>&1
+ok - stale watcher reclaim publishes durable recovery evidence before clear
+ok - live watcher lock with stale heartbeat is actionable
+ok - live watcher lock with a beacon past the hard bound is replaced, under it is still refused
+ok - a fresh watcher replaces a live holder whose pre-UTC-pin identity no longer recomputes, and the old holder stands down unsignalled
+ok - a replaced holder stands down cleanly even when its successor has already exited and released the lock
+ok - guard banner leads when down with pending wakes (repair-after-drain) and stays silent when live and fresh
+ok - concurrent fm_lock_try_acquire yields exactly one winner
+ok - dead-pid stale lock is reclaimed by a single acquirer
+ok - concurrent stale-lock steal yields exactly one winner
+ok - dead steal owner is reclaimed once without a nested steal marker
+ok - dead nested steal chain from an interrupted reclaim is recovered
+ok - a competing link reaper cannot remove the successor's steal mutex
+ok - a competing directory reaper cannot remove the successor's steal mutex
+ok - a steal mutex abandoned by this process does not block its own reclaim
+ok - a steal reap interrupted in this process is resumed from its own tombstone
+ok - live steal mutex is not reclaimed
+ok - live-held lock is not stolen
+ok - lock whose recorded holder pid was reused by a live process is reclaimed
+ok - live holder matching its recorded start time keeps its lock
+ok - lock whose recorded identity no longer recomputes is reclaimed without signalling its pid; a matching or unrecorded identity stays held
+ok - live supervise-daemon lock with a stale local-time identity and no start time is not reclaimed
+ok - dead real-directory primary and steal locks recover without leaked owners
+ok - a live nested owner blocks reclamation even in an old directory
+ok - unreapable real-directory locks refuse promptly naming the wedged path
+ok - inaccessible primary and steal directories refuse by name on both session claim paths
+ok - failed directory entry stays retriable after concurrent removal or replacement
+ok - ordinary wait keeps waiting until directory residue can be reclaimed
+ok - failed owner publication discards the staging directory
+ok - session-lock acquisition recovers directory residue and honors named refusal on both claim paths
+ok - empty mid-acquire lock keeps a minimum grace
+ok - late original claimant cannot claim a recreated lock
+ok - bounded wait earns one grace window for an unpublished-pid lock, still bounds a live holder
+ok - bounded deadline with an unpublished holder is retriable
+ok - bounded deadline with an exited holder is retriable
+ok - bounded deadline with a released lock is retriable
+ok - bounded deadline preserves the live holder advisory
+ok - bounded deadline rejects malformed pid data and non-directory locks
+ok - paused mid-acquire claimant backs off to active stealer
+ok - watch restart preserves recovery without signaling a reused pid
+ok - watch restart attaches to a verified healthy peer and later surfaces a successor gap
+ok - watcher self-evicts when the lock pid no longer names it
+ok - watcher exits 1 with its reason when its state directory is torn down and recreated during startup
+ok - arm turns clean self-eviction without a successor into a typed failure
+ok - arm attaches to a live fresh watcher and fails loudly when that cycle has no successor
+ok - attached arm signals record a classified lifecycle entry
+ok - arm starts cleanly and resurfaces recovery after a dead-pid lock
+ok - arm cleans child watcher and temp output on HUP
+ok - arm defers TERM until startup watcher can run its lock cleanup
+ok - arm TERM waits out a stalled singleton claim past the deadline and leaves no lock evidence
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 1 --recovery-generation 2321393.1796743442.ey24WG
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+ok - arm propagates an immediate watcher wake before confirmation
+ok - arm attaches to a peer watcher after child stands down and surfaces a missing successor
+watcher: lock held by live pid 2359695 but heartbeat is stale for 850037057s (>300s); inspect or stop that watcher before re-arming.
+ok - arm reports FAILED and exits non-zero when no fresh watcher can be confirmed
+ok - cycle-exit ledger links a verified successor and remains size-capped
+ok - arm confirms a watcher whose post-claim startup exceeds the legacy budget
+watcher: FAILED - startup lock /tmp/fm-watcher-lock-tests.IMxsCz/arm-startup-lock-held/state/.wake-queue.lock held by live pid 2450939
+ok - arm relays a live-holder startup-lock refusal and keeps the downtime drainable
+ok - staged-owner cleanup removes only unpublished empty or self-owned staging
+ok - startup cleanup waits for in-flight staging and publication, preserving foreign owners
+ok - a stop forced before the safe point waits for it and leaves no lock evidence
+ok - a watcher that cannot publish its identity exits through its cleanup
+ok - SIGSTOP distinguishes live PID from stale beacon and termination records the exit class
+exit=0

@@ -1,0 +1,50 @@
+
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   ~/.no-mistakes/worktrees/37339719b87e/01M9B3XA35WZZ6GSNNXKDKMG48
+
+
+❯ Reply in one line: did a SessionStart hook inject Firstmate digest/helm context into this session? quote its first line. Do not run tools.
+
+● No, captain: the only SessionStart hook output was chrome-devtools-axi browser status, not a Firstmate digest or helm context. Its first line was "SessionStart:startup hook success: bin:
+  ~/.nvm/versions/node/v24.22.3/bin/chrome-devtools-axi".
+
+✻ Crunched for 2s · done 9:35 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Opus 5.5 | ctx: 12% used
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 2 agents

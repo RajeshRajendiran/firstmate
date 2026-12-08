@@ -1,0 +1,11 @@
+ok - malformed lock refuses without mutation or Herdr calls
+ok - unknown live lock refuses
+ok - live primary stands down before endpoint or attempt creation
+ok - concurrent activation stands down
+ok - activation lock tool failure propagates before launch
+ok - ambiguous same-boot attempt refuses another endpoint
+ok - pane entry rejects a session argument
+ok - home backend admission requires the first explicit config value
+ok - outer launch runs the pane command and starts Claude in the selected home
+ok - readiness retries when the watcher changes during heartbeat sampling
+exit=0
