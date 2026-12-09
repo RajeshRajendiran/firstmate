@@ -2195,7 +2195,7 @@ test_launch_failure_keeps_the_prior_record_and_reports_it() {
 }
 
 test_prepublication_failure_keeps_concurrent_durable_metadata() {
-  local dir control_pid link_out rc i=0
+  local dir control_pid link_out rc deadline
   dir=$(new_case rollback-race rl30)
   add_ship_task "$dir" rl30 claude
   printf '%s' "$dir/proj" > "$dir/fake/cwd"
@@ -2203,9 +2203,16 @@ test_prepublication_failure_keeps_concurrent_durable_metadata() {
     run_control "$dir" rl30 relaunch --harness codex --note "preserve concurrent metadata" \
       > "$dir/control.out" &
   control_pid=$!
-  while [ ! -e "$dir/cwd-race-ready" ] && [ "$i" -lt 200 ]; do
+  # Reaching the pre-publication endpoint check costs the control plane's
+  # startup, a checkpoint, stopping the old agent, and the launch owner's own
+  # startup: ~1.8s on a quiet host, but ~5.4s and climbing under load, because
+  # that same load stretches this sleep loop only slightly. A fixed iteration
+  # count encoded one machine's speed, so bound the wait by wall clock instead.
+  # 60s is a hang tripwire with generous headroom above the measured cost; a
+  # relaunch that genuinely never reaches the check still fails below.
+  deadline=$((SECONDS + 60))
+  while [ ! -e "$dir/cwd-race-ready" ] && [ "$SECONDS" -lt "$deadline" ]; do
     /bin/sleep 0.01
-    i=$((i + 1))
   done
   [ -e "$dir/cwd-race-ready" ] || {
     kill "$control_pid" 2>/dev/null || true
