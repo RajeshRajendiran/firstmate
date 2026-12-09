@@ -1,0 +1,4 @@
+ok - concurrent reconciliation treats enqueue as delivery despite a failed advisory ring
+ok - concurrent local handoffs serialize each durable move with its wake
+ok - local teardown waits for the routed move and receiver wake
+FOCUSED PASSED

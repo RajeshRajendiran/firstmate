@@ -1,0 +1,10 @@
+## A: process exits before path appears
+waited 0s for /tmp/tmp.gV3pQAMMCT/never; process 3544737 exited first
+rc=1 after 0s
+## B: hung process, 2s tripwire
+waited 2s for /tmp/tmp.gV3pQAMMCT/never (process 3544753 still alive)
+--- /tmp/tmp.gV3pQAMMCT/ctx
+boom: backend refused
+rc=1 after 2s
+## C: path appears after 3s (slow but healthy)
+rc=0 after 3s

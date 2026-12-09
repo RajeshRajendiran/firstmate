@@ -1,0 +1,5 @@
+synthetic load: 36 busy loops on 12 cores; loadavg 15.69 17.25 19.16
+zz-nm-base-relaunch: exit=1 elapsed=13s
+zz-nm-base-handoff: exit=1 elapsed=17s
+zz-nm-target-relaunch: exit=0 elapsed=36s
+zz-nm-target-handoff: exit=0 elapsed=181s
