@@ -460,6 +460,40 @@ trap 'fm_test_cleanup; exit 131' QUIT
 TREEHOUSE_ROOT=$(fm_test_tmproot fm-treehouse-pool)
 export TREEHOUSE_ROOT
 
+# fm_test_wait_path <path> [<seconds>] [<alive-pid>] [<context-file>]
+#
+# Wait until <path> exists, bounded by wall clock instead of an iteration count.
+# What such a wait observes is usually a whole background command: its healthy
+# duration is seconds, and under host load it is several times that, while a
+# count budget (N x sleep) grows only as far as the sleeps themselves stretch.
+# A fixed count therefore encodes one machine's speed and gives up on a busy
+# host. <seconds> (default 60) is a hang tripwire with headroom above the
+# measured duration, never a latency assertion. On expiry it prints the elapsed
+# time, the awaited path, whether <alive-pid> is still running, and the tail of
+# <context-file> when that file exists, so a slow host is distinguishable from a
+# real hang from the failure alone. Returns 1 when the wait expires or
+# <alive-pid> exits first.
+fm_test_wait_path() {
+  local path=$1 seconds=${2:-60} pid=${3:-} context=${4:-} start=$SECONDS elapsed
+  while [ ! -e "$path" ]; do
+    elapsed=$((SECONDS - start))
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+      printf 'waited %ss for %s; process %s exited first\n' "$elapsed" "$path" "$pid" >&2
+      return 1
+    fi
+    if [ "$elapsed" -ge "$seconds" ]; then
+      printf 'waited %ss for %s%s\n' "$elapsed" "$path" \
+        "${pid:+ (process $pid still alive)}" >&2
+      if [ -n "$context" ] && [ -f "$context" ]; then
+        printf -- '--- %s\n' "$context" >&2
+        tail -n 20 "$context" >&2
+      fi
+      return 1
+    fi
+    sleep 0.02
+  done
+}
+
 # fm_test_reap_orphans: best-effort sweep for fixture roots left behind by a
 # prior run that was killed hard enough to skip the traps above (e.g. a
 # SIGKILL timeout). Only removes directories carrying the .fm-test-fixture
