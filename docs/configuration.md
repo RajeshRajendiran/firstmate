@@ -913,6 +913,19 @@ This does not mark the instruction read or handled.
 `bin/fm-task-inbox-lib.sh` owns the durable record and legacy-record transition.
 The flag is a home-local preference and is not inherited by secondmate homes.
 
+## Steering-inbox doorbell recovery
+
+On an initial ring or a watcher re-ring, a `pending` pane makes Firstmate check for the complete doorbell first, ignoring whitespace in the comparison.
+On a pane Herdr identifies as Claude, Firstmate can also recover a truncated doorbell from an unboxed input area.
+The solid opening rule must start at the left edge and sit directly above the selected `❯` prompt.
+The last visible solid horizontal rule must close the input area and match the opening rule's width.
+Firstmate compares the entire input between the rules, including text after any blank row, after removing the prompt glyph and ignoring whitespace.
+The result must be a shorter prefix of the generated doorbell that includes at least `: Firstmate instruction waiting:`.
+
+Firstmate presses Enter without typing another copy only when the input matches the doorbell and the busy check allows recovery.
+It retries Enter once only if a fresh read still matches the generated doorbell.
+The [portable steering-inbox regression](../tests/fm-task-inbox.test.sh) exercises recovery and draft preservation with stubbed Herdr captures.
+
 ## Explicit PR follows (config/pr-follow)
 
 The optional local, gitignored `config/pr-follow` presence flag enables direct outcome lines for GitHub pull requests and GitLab merge requests the captain explicitly names.
@@ -3767,6 +3780,9 @@ A stale claim whose process group still has members is one `reconcile` never dis
 When the recorded pid is alive under a different identity but the group still has members, the claim boundary itself does not consult the process group.
 In this case, `bin/fm-procevent.sh start <source-id>` reclaims the claim only if it can tidy the dead generation's reservation records.
 Otherwise it refuses with `cannot claim source`.
+For an extension source, `start` also refuses with `a live process holds the runner record` while the recorded pid is alive.
+Confirm that pid is not a feed runner, then remove `state/procevent/<source-id>.runner` and run `start` again.
+Before it replaces a dead runner's record, `start` reclaims that source's surviving extension invocations, and it refuses a record that is not one small regular file, such as a FIFO or a symlink, with `the runner record is not one small regular file`.
 
 Tidy-up is waived only for a generation proved gone.
 This generation does not meet that condition.
