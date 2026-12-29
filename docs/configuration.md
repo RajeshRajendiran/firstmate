@@ -12,7 +12,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Worker permissions, accounts, or environment | [Codex approval review](#codex-automatic-approval-review), [Claude permission mode](#claude-permission-mode-configclaude-permission-mode), [Codex permission mode](#codex-permission-mode-configcodex-permission-mode), [persistent managed-policy failover](#persistent-managed-policy-failover), [worker account pin](#worker-account-pin-configclaude-account-configpi-account), [several Claude accounts](#several-claude-accounts-configclaude-accounts), [several Codex accounts](#several-codex-accounts-configcodex-accounts), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist), and its [Orca environment source](#orca-environment-source-configlaunch-env-tmux-session) |
 | Launching a primary session or using a built-in skill | [Requirements](#requirements) and [built-in skills](#built-in-skills) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), [external memory tiers](#external-memory-tiers-memory-layering-section), [record export](#record-export-configrecord-export-root), [startup memory budget](#startup-memory-budget-configstartup-memory-budget), and [stow guard](#stow-guard-configstow-guard) |
-| Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), [Codex native Stop park](#codex-native-stop-park-configcodex-stop-park), [away standing-order dispatch](#away-standing-order-dispatch-configaway-standing-dispatch), [warm-cache compaction](#warm-cache-compaction-configwarm-compact), [freshness gate](#freshness-gate-configfm-ask-freshness), and [Calm preference](#calm-preference-configcalm) |
+| Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), [Codex native Stop park](#codex-native-stop-park-configcodex-stop-park), [away standing-order dispatch](#away-standing-order-dispatch-configaway-standing-dispatch), [warm-cache compaction](#warm-cache-compaction-configwarm-compact), [freshness gate](#freshness-gate-configfm-ask-freshness), [Calm preference](#calm-preference-configcalm), and [primary permission-prompt alert](#primary-permission-prompt-alert-configprimary-prompt-alert) |
 | Persistent secondmates | [Secondmate routes](#secondmate-routes-datasecondmatesmd) |
 | Review bots on owned GitHub pull requests | [Contribution review bots](#contribution-review-bots-configcontribution-review-bots) |
 | Replies on GitHub issues the home opened | Enable [`config/contribution-issue-replies`](#issue-replies-configcontribution-issue-replies) only if you accept the prompt injection risk of letting anyone, including untrusted non-maintainers, wake the agent with a reply. |
@@ -1534,6 +1534,21 @@ The flag is per home and is not inherited by secondmate homes, which keep their 
 Only its presence is read, at each fresh spawn, review, and promotion.
 The [`fm-spawn.sh` header](../bin/fm-spawn.sh) owns the exact base rule, and the [`fm-review-diff.sh` header](../bin/fm-review-diff.sh) owns the review anchor.
 
+## Worktree wait (config/worktree-wait)
+
+The optional local, gitignored `config/worktree-wait` sets how many seconds a fresh ship or scout spawn waits for `treehouse get` to enter an isolated worktree, for a large repository whose new pool slot takes longer than the default.
+Without it, the wait is 60 seconds.
+The file holds one positive integer of seconds, at most 9 digits, for example `180`.
+Any other value, including `0`, a negative number, or text, refuses the spawn before any endpoint, worktree, or record exists, with an error naming `config/worktree-wait`.
+So does a path that is not a readable regular file, such as a directory or a dangling symlink.
+The same value bounds the wait and appears in the refusal when the wait runs out.
+It counts the total time spent sleeping in the polling loop, so the time each check of the task pane takes adds to the elapsed wait.
+That is most noticeable on cmux, Paseo, and Zellij, where each check types a command into the pane and pauses to read it back.
+The wait starts as soon as `treehouse get` is sent and needs two matching reads a second apart, so a value of `1` or `2` normally runs out even on a quick slot.
+It applies only on the backends that discover the worktree from the task pane, so Herdr, Orca, T3 Code, an hc spawn with `FM_HC_KEEP_TASKS=1`, relaunches, and secondmate launches never read it.
+The file is per home and is not inherited by secondmate homes.
+The [`fm-spawn.sh` header](../bin/fm-spawn.sh) owns the wait and its isolation screening.
+
 ## Gate defaults (.no-mistakes.yaml)
 
 The tracked [`.no-mistakes.yaml`](../.no-mistakes.yaml) sets `test.evidence.store_in_repo: true` and runs the canonical [shell/workflow lint](../bin/fm-lint.sh) followed by the [Pi production-consumer typecheck](../tests/fm-pi-primary-types.test.sh) in the compiler-owning lint phase.
@@ -1661,6 +1676,25 @@ Optional lines are `tokens=<n>` and `hours=<n>`.
 An unusable value keeps its default.
 Remove the file to turn the ask off.
 The script header owns the transcript read, the state file, and the block message.
+
+## Primary permission-prompt alert (config/primary-prompt-alert)
+
+`config/primary-prompt-alert` is an optional local, gitignored file.
+Without the file a Claude primary is unchanged.
+
+With the file present, the Claude `Notification` hook `bin/fm-prompt-alert.sh` alerts when that primary session is waiting on a permission prompt.
+Claude Code sends the `permission_prompt` notification after the prompt has waited and the operator has not typed for about six seconds.
+The hook does not answer the prompt and does not approve it.
+It sends one alert for each permission prompt and stays quiet when the same notification is delivered again within a few seconds.
+The alert uses the away-mode wedge-alarm channels already configured for this home.
+See [`wedge-alarm.md`](wedge-alarm.md) for those channels.
+An absent `config/wedge-alarm` keeps that alarm's own default.
+It runs for a plain Claude primary checkout of this home.
+It stays silent in a crew worktree and in a marked secondmate home.
+The file is per home and is not inherited.
+Only the file's presence is read, so its contents are ignored.
+Remove the file to turn the alert off.
+The script header owns the payload checks, the repeat-delivery record, and the alert text.
 
 ## Self-update source (config/self-update-source)
 

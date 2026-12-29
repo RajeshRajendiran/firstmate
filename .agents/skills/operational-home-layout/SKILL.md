@@ -100,12 +100,14 @@ config/wedge-defer-validating  optional presence flag opting this home into the 
 config/paused-wait-supersession  optional presence flag opting this home into the default-off wake that surfaces a declared `paused:` wait ahead of its recheck cadence once its run is parked at an unreported human-owed gate or terminal; LOCAL, gitignored, and not inherited; see docs/configuration.md "Superseded declared-wait wake"
 config/watch-fast-wake  optional presence flag opting this home into default-off sub-second watcher wakeups via state/.watch-doorbell, SIGUSR1, and state-converging signal grace; LOCAL, gitignored, and not inherited; see docs/configuration.md "Fast watcher wake"
 config/spawn-base-primary-checkout  optional presence flag opting this home into the default-off spawn base that starts a fresh local-only ship or scout from the primary checkout's default branch when it strictly contains origin's tip; LOCAL, gitignored, and not inherited; see docs/configuration.md "Spawn base from the primary checkout"
+config/worktree-wait  optional positive integer of seconds a fresh ship or scout spawn waits for `treehouse get` to enter an isolated worktree; absent means 60; LOCAL, gitignored, and not inherited; see docs/configuration.md "Worktree wait"
 config/cmux-socket-password  optional cmux control-socket password; LOCAL, gitignored; read fresh on every cmux CLI call and passed through without ever overriding an operator's own ambient CMUX_SOCKET_PASSWORD when absent (docs/cmux-backend.md "Setup")
 config/wedge-alarm  optional away-mode wedge-alarm active-alert directives; LOCAL, gitignored; absent means auto (macOS Notification Center when available); see docs/wedge-alarm.md
 config/watched-tools.json  optional list of the tools this home depends on, read by the update check armed with bin/fm-tool-update-check.sh; LOCAL, gitignored, firstmate-maintained but human-editable, and NOT inherited by secondmate homes; see docs/configuration.md "Watched tool updates"
 config/self-update-source  optional one-line "<remote> <branch>" that /updatefirstmate follows instead of origin, and nothing else does; LOCAL, gitignored, and not inherited; an unusable file stops the update, so report it to the captain and never edit or remove it; see docs/configuration.md "Self-update source"
 config/watch.env     optional home-local watcher tuning as exported shell assignments; LOCAL, gitignored, never removed by bootstrap; loaded by bin/fm-watch-arm.sh before x-mode.env; see docs/configuration.md "Relay (.env)"
 config/usage-warner  optional Claude usage-window thresholds for the opt-in macOS threshold warner armed with bin/fm-usage-warner.sh; LOCAL, gitignored, and NOT inherited by secondmate homes; see docs/configuration.md "Local Claude usage warner"
+config/primary-prompt-alert  optional presence flag opting this home into the default-off alert for a Claude primary waiting on a permission prompt; LOCAL, gitignored, and not inherited; see docs/configuration.md "Primary permission-prompt alert"
 config/x-mode.env    generated Relay watcher cadence; LOCAL, gitignored; source before arming watcher when present
 data/                personal fleet records; LOCAL, gitignored as a whole
   backlog.md         task queue, dependencies, history
@@ -219,6 +221,7 @@ state/               runtime records and signals; gitignored
   .lane-vitals-host  cached Windows host view for the auto budget under WSL2 and on native Windows, written only by bin/fm-capacity.sh --publish; safe to delete
   .lane-admission.lock  bin/fm-spawn.sh's machine-wide lane admission lock in the local root home, taken only with admit-spawns; never touch
   .last-watcher-beat watcher liveness beacon, touched at cycle start and bounded step boundaries; guard scripts read it (see docs/turnend-guard.md)
+  .primary-prompt-alert/  repeat-delivery claims for the opt-in primary permission-prompt alert; bin/fm-prompt-alert.sh owns the format
   .subsuper-* .supervise-daemon.*   sub-supervisor internals; never touch
 .no-mistakes/        local validation state and evidence; gitignored
 ```
