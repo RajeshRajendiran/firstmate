@@ -12,7 +12,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Worker permissions, accounts, or environment | [Codex approval review](#codex-automatic-approval-review), [Claude permission mode](#claude-permission-mode-configclaude-permission-mode), [Codex permission mode](#codex-permission-mode-configcodex-permission-mode), [persistent managed-policy failover](#persistent-managed-policy-failover), [worker account pin](#worker-account-pin-configclaude-account-configpi-account), [several Claude accounts](#several-claude-accounts-configclaude-accounts), [several Codex accounts](#several-codex-accounts-configcodex-accounts), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), [lean worker tools](#lean-worker-tools-configcrew-opt-in-tools), [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist), and its [Orca environment source](#orca-environment-source-configlaunch-env-tmux-session) |
 | Launching a primary session or using a built-in skill | [Requirements](#requirements) and [built-in skills](#built-in-skills) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), [external memory tiers](#external-memory-tiers-memory-layering-section), [record export](#record-export-configrecord-export-root), [startup memory budget](#startup-memory-budget-configstartup-memory-budget), and [stow guard](#stow-guard-configstow-guard) |
-| Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), [Codex native Stop park](#codex-native-stop-park-configcodex-stop-park), [away standing-order dispatch](#away-standing-order-dispatch-configaway-standing-dispatch), [warm-cache compaction](#warm-cache-compaction-configwarm-compact), [freshness gate](#freshness-gate-configfm-ask-freshness), [Calm preference](#calm-preference-configcalm), and [primary permission-prompt alert](#primary-permission-prompt-alert-configprimary-prompt-alert) |
+| Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), [completed-result replay](#completed-result-replay-configresult-replay), [Codex native Stop park](#codex-native-stop-park-configcodex-stop-park), [Claude turn-failure stop](#claude-turn-failure-stop-configclaude-turn-failure-stop), [away standing-order dispatch](#away-standing-order-dispatch-configaway-standing-dispatch), [warm-cache compaction](#warm-cache-compaction-configwarm-compact), [freshness gate](#freshness-gate-configfm-ask-freshness), [Calm preference](#calm-preference-configcalm), and [primary permission-prompt alert](#primary-permission-prompt-alert-configprimary-prompt-alert) |
 | Persistent secondmates | [Secondmate routes](#secondmate-routes-datasecondmatesmd) |
 | Review bots on owned GitHub pull requests | [Contribution review bots](#contribution-review-bots-configcontribution-review-bots) |
 | Replies on GitHub issues the home opened | Enable [`config/contribution-issue-replies`](#issue-replies-configcontribution-issue-replies) only if you accept the prompt injection risk of letting anyone, including untrusted non-maintainers, wake the agent with a reply. |
@@ -493,6 +493,24 @@ A wake that arrives after the confirmation deadline can still be handled, and fo
 The supervision protocol is chosen when the session starts, so create or remove the file before starting the Codex session.
 The file is local to each home and is not inherited by secondmate homes.
 [The Codex protocol](supervision-protocols/codex.md) owns the parked operating protocol, and `bin/fm-codex-stop-park.sh` owns version selection, registration, and failure fallback.
+
+## Claude turn-failure stop (config/claude-turn-failure-stop)
+
+The optional local, gitignored `config/claude-turn-failure-stop` presence flag opts this home's Claude primary into stopping automatic continuations when every turn fails.
+It is off by default: with the file absent, every error-ended turn keeps its paced continuation, so a failure that cannot clear by itself, such as an expired sign-in, re-wakes the session once per `FM_CLAUDE_STOPFAILURE_REWAKE_COOLDOWN` window with no end.
+With it present, a StopFailure whose `error` field is `authentication_failed`, `oauth_org_not_allowed`, `account_on_hold`, `billing_error`, `invalid_request`, `model_not_found`, or `cloud_credential_error` stops continuations at once.
+Any other `error` value, including none, counts toward three in a row, so an ordinary transient API error still gets its continuation.
+A stop records one `claude-turn-failure` blocker in `state/supervisor-health.status`, which the away return brief shows under supervisor health, and a secondmate also reports it once on its parent channel.
+When that blocker cannot be written, the session does not stop and keeps its continuation, so a stop is never left without a record.
+When a secondmate's parent channel cannot take the report of a stop the parent has not yet heard of, for example because the parent binding is missing, the session keeps its continuation, and the next failure that trips the breaker (an account error, or the third failure in a row) retries the report until it lands.
+Once a stop is recorded and the parent has heard of it, a later failure keeps the session stopped and sends no new report.
+A stop does not re-wake the session.
+An earlier Stop hook still waiting on its watcher does not commit a continuation after a stop either.
+The one exception is a stop that lands during that hook's commit, which can still wake the session once.
+Correct the account or service error and send a new prompt.
+The next successful turn resolves the blocker, on the parent channel too, and resets the count, even if the flag was removed in between.
+The flag is a home-local preference and is not inherited by secondmate homes, so create it in each home that should stop.
+The `bin/fm-claude-stop-autoarm.sh` header owns the count and the breaker's commit rules.
 
 ## Away standing-order dispatch (config/away-standing-dispatch)
 
@@ -1053,13 +1071,22 @@ Removing it restores the default intake without rewriting existing records.
 ## PR hold settlement (config/hold-pr-settle)
 
 The optional local, gitignored `config/hold-pr-settle` presence flag enables settlement of explicitly declared PR-dependent captain holds.
+In a secondmate home, it also closes parent-channel decisions about the home's own PRs, as described below.
 Create the empty flag in the owning home and use `bin/fm-captain-hold.sh pr-policy` to declare each hold's settlement policy.
 The command's `--help` owns its arguments and durable record format.
 The existing contribution observer applies matching GitHub merge or closure evidence, including observations retained after the worker stops.
 It also reports an unmerged closure through the contribution notification channel, once for each owning task that is still an open captain hold after settlement.
 A task without a captain hold gets no closure notification, so enabling the flag does not replay historical closed PRs.
 No captain answer is invented, and unrelated holds remain open.
-With the flag absent, no settlement or new closure notification occurs.
+In a secondmate home, the flag also closes the keyed decisions that the secondmate relayed to its parent about its own PRs.
+On each poll after the one that records an error-free merge or closure of a PR owned by one of the home's tasks, the observer looks for parent-channel keys whose open `needs-decision` or `blocked` line has that exact PR URL as its first pull request URL.
+A later pull request URL on the line never closes the key, and a non-PR link before or after it does not change this.
+It appends `resolved [key=<key>]: PR <url> merged`, or `closed without merging`, once for each such key.
+A key whose open line has another pull request URL first, or names the PR only by number, stays open.
+Keys that start with `captain-hold-` are excluded, because `bin/fm-captain-hold.sh` closes a relayed captain hold when that hold is answered or settled.
+A successful closure prints nothing, and a closure that fails prints one diagnostic line.
+A main home has no parent channel, so this step does nothing there.
+With the flag absent, no settlement, new closure notification, or decision closure occurs.
 The flag takes effect on the next contribution poll and is not inherited by secondmate homes.
 The observer's existing `bin/fm-contributions.sh arm` command enables polling when it is not already armed.
 The [captain-hold policy](../.agents/skills/captain-hold-lifecycle/SKILL.md#policy) owns when a forge event may settle a question.
@@ -1243,6 +1270,26 @@ The flag applies to teardown run by this home, including forced retirement of it
 Each opted-in archival prunes owned logs older than 30 completed days by mtime; housekeeping failures warn and never abort teardown.
 Age-based retention works independently of the selected backlog backend and keeps histories available for a predictable audit period.
 [`architecture.md`](architecture.md#task-status-archives) describes archive locations and isolation from live state; [`bin/fm-teardown.sh`](../bin/fm-teardown.sh) owns the mechanics.
+
+## Completed-result replay (config/result-replay)
+
+The optional local, gitignored `config/result-replay` presence flag opts this home into repeating a completed result until its handling is acknowledged.
+Create it with `touch "$FM_HOME/config/result-replay"`; remove it to restore the default.
+It is off by default: without the flag, a drain presents each status line once.
+An interrupted handling turn then keeps its queued wake row, but the completed result's text does not repeat.
+With the flag present, a main drain records each `done:` line it presents, through a signal annotation or the outcome backstop, in the status presentation receipt.
+Every later main drain repeats that line under `UNHANDLED RESULTS` until main runs the `WAKE_ACK_REQUIRED` acknowledgement for the same recovery generation that covers every wake row presented to main.
+A drain that holds such a result with no queued wake still prints that acknowledgement, with `--ack-through 0`.
+An acknowledgement from an earlier generation retires no result.
+An acknowledgement whose sequence stops below a presented wake row consumes its rows and retires no result.
+Supervision-branch drains neither add nor retire these results.
+The receipt keeps each result's text, cut to 219 bytes on a whole UTF-8 character, so a replaced status log neither changes nor loses it.
+It keeps the four newest results per task, and the drain names the count of any older result it drops.
+A drain repeats at most 4000 bytes of results and names the rest as omitted, and an omitted result stays pending through that acknowledgement.
+Notes, decisions, and other status lines keep their one-shot presentation.
+Removing the flag drops any results the receipt still holds at the next drain.
+The flag takes effect on the next drain and is not inherited by secondmate homes.
+`bin/fm-classify-lib.sh` owns the receipt format, and `bin/fm-wake-drain.sh` owns presentation and acknowledgement.
 
 ## Record hygiene report (config/record-hygiene)
 
@@ -1904,6 +1951,12 @@ Its busy-state wiring is a tracked mod loaded per process with `--mod`, so no us
 Hermes Agent is verified for crewmate and scout TUI launches on tmux only; primary and secondmate use and other backends are refused.
 Its native profile selects the model and reasoning, and the profile's own gateway may run only if it is idle at dispatch.
 The [Hermes adapter reference](../.agents/skills/harness-adapters/references/harness/hermes.md) owns operating limits, [`fm-spawn.sh`](../bin/fm-spawn.sh)'s header owns the per-spawn profile flag, and [Hermes verification](verification/hermes.md) owns live evidence.
+
+quarscope (QuarScope Harness) is verified for crewmate and scout TUI launches on tmux only; primary and secondmate use and other backends are refused.
+Its interactive TUI runs `--tui --allow-shell --no-auto-skills` with the per-task channel directories granted through repeatable `--add-dir`, a firstmate-owned `QUARSCOPE_DATA_DIR` under `state/`, and the brief pointer as the positional prompt.
+A `QUARSCOPE_LIFECYCLE_HOOK` command translates QuarScope's `turn_start` and `turn_end` events into the generation-bound busy record and the watcher's turn-ended notification, and `--model` passes the selected model id through to the active OpenAI-compatible backend.
+QuarScope has no effort setting, so `--effort` is recorded and omitted; a home with `config/launch-env-allowlist` is refused until scrubbed-environment launch is verified.
+[The adapter reference](../.agents/skills/harness-adapters/references/harness/quarscope.md) owns operating facts and [QuarScope verification](verification/quarscope.md) owns live evidence.
 
 Polytoken is verified for crewmate and scout launches only; [its adapter reference](../.agents/skills/harness-adapters/references/harness/polytoken.md) owns the operating contract and [verification record](verification/polytoken.md) owns the live evidence.
 It has no primary or secondmate supervision protocol.
@@ -2644,7 +2697,7 @@ Typed resolution additively recognizes `gemini` because AGENTS.md section 4 veri
 | Harness | Provider declaration on the opted-in resolver path |
 | --- | --- |
 | `claude`, `codex`, `grok`, `kimi`, `cursor`, `agy`, `muse` | The resolver has an authoritative single-provider mapping. |
-| Every other verified harness | Must declare `provider` explicitly; this includes multi-provider `pi`, `pi-signed`, `omp`, and `opencode`, and unmapped `gemini`, `rovo`, `devin`, `commandcode`, `cortex`, `kiro`, and `abacusai`; omission is an actionable configuration error before any request. |
+| Every other verified harness | Must declare `provider` explicitly; this includes multi-provider `pi`, `pi-signed`, `omp`, and `opencode`, and unmapped `gemini`, `rovo`, `devin`, `commandcode`, `cortex`, `kiro`, `abacusai`, and `quarscope`; omission is an actionable configuration error before any request. |
 
 This single-provider table is separate from the frozen legacy mapping used by `fm-quota-choose.sh`, so additions cannot alter no-key routing.
 
