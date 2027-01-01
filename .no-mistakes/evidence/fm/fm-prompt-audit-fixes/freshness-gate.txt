@@ -1,0 +1,8 @@
+$ gate off
+exit=0
+$ gate on
+error: 1 of 2 rows are older than 2h or have no readable checked_at; re-check these before putting them to the captain:
+  line 3: STALE age 8h00m (checked_at 2026-12-31T20:41Z): | send the reply | 2026-12-31T20:41Z |
+line 3: STALE age 8h00m (checked_at 2026-12-31T20:41Z): | send the reply | 2026-12-31T20:41Z |
+line 4: fresh age 14s (checked_at 2027-01-01T04:41Z): | review plan | 2027-01-01T04:41Z |
+exit=1

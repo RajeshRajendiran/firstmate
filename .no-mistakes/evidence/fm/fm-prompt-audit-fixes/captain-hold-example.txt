@@ -1,0 +1,35 @@
+$ # documented example verbatim; lab home with config/hold-answer-words
+bin/fm-captain-hold.sh hold sample-start-state --title "Choose the start state" \
+  --reason "Should the feature start enabled? A: Off until checks pass. B: On now."
+printf 'sample-start-state\tA\tOff until checks pass.\n' \
+  | bin/fm-captain-hold.sh answers --source "captain interview"
+bin/fm-tasks-axi.sh show sample-start-state --full
+--- output ---
+sample-start-state
+closed: sample-start-state
+answers: closed=1 skipped=0
+task:
+  id: sample-start-state
+  title: Choose the start state
+  state: done
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "Should the feature start enabled? A: Off until checks pass. B: On now."
+  hold_kind: captain
+  hold_until: "-"
+  kind: captain
+  repo: firstmate
+  priority: "-"
+  created: "-"
+  closed: 2026-12-31
+  deps: none
+  links: none
+  body: "Resolution recorded by fm-captain-hold.\nDecision digest: 804ec32f370bc98799c5df3c08c8984ac2f436379e2f7b7bf4b431974ea837af\nResolution mode: answered\n\nCaptain decision:\nCaptain answered this call through captain interview.\nTask: sample-start-state\nAnswer: A\nAnswer as shown to the captain: Off until checks pass.\nSelected answer: Off until checks pass."
+exit=0
+
+$ # previous bare command, run from the code root
+error: "Task \"sample-start-state\" not found in this backlog"
+code: NOT_FOUND
+help[1]: Run `tasks-axi list` to see existing tasks
+exit=1

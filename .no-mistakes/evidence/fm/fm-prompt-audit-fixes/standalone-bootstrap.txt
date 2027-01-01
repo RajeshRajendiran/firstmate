@@ -1,0 +1,3 @@
+$ bin/fm-bootstrap.sh   # standalone run; config/record-hygiene set; 3-day-old status log with no metadata
+RECORD_HYGIENE: status log without metadata older than 24 hours: ghost-task
+exit=0
